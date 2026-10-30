@@ -21,7 +21,10 @@ The backend is written in Python, building on existing Python libraries and pret
 
 ### In scope
 
-- User accounts with sign-up and login; every user must have an account to use the system.
+- On-premise deployment: one installation runs inside a single company's network, used by that company's employees. Company data never leaves the company.
+- Sign-in through the company's identity provider (single sign-on via OpenID Connect; Keycloak stands in for the company directory in the prototype). Every user must sign in; there is no public self sign-up.
+- Roles: admin, editor, and employee.
+- A shared company knowledge base (documents every employee can search) plus private documents each employee can upload for themselves.
 - PDF upload and processing pipeline with page counting and metadata preservation.
 - Text extraction from digital PDFs and OCR for scanned pages.
 - Semantic search via embeddings and a vector database to retrieve relevant passages and their source pages.
@@ -34,15 +37,17 @@ The backend is written in Python, building on existing Python libraries and pret
 
 - Training language or vision-language models from scratch (existing pretrained models only).
 - Broad, general-purpose visual interpretation across all document types — visual handling is limited to a manageable set of examples.
-- Multi-user collaboration features such as shared documents or shared conversations.
+- Shared conversations and real-time collaboration (documents can be shared company-wide, conversations stay private).
+- Department- or group-level document permissions (only company-wide and private for now).
+- Serving several companies from one installation (each company gets its own installation).
 
 - Production-scale deployment; the deliverable is a working prototype.
 
 ## What it keeps
 
-- User account details needed for sign-in.
+- A local user record linked to the company identity provider (identity ID, name, email, role). No passwords are stored by our application.
 - History of conversation, tied to the user's account and kept until the user chooses to delete it.
-- Uploaded PDF files and their document metadata (file name, page count, page numbers). Where the source files are persisted (cloud or locally) is to be decided with the team after researching and thinking.
+- Uploaded PDF files and their document metadata (file name, page count, page numbers, owner, visibility: shared or private). Files are stored on the company's own server, not in the cloud.
 - Extracted text and OCR output, stored with page-level references to support source tracking.
 - Embeddings of text passages (and selected visual content) stored in a vector database for semantic retrieval.
 - Page images or references for visual content used in multimodal interpretation.
@@ -51,12 +56,15 @@ The backend is written in Python, building on existing Python libraries and pret
 
 ## Who may do what
 
-- Every user must sign in with an account to use the system. A user can see only their own documents and conversations.
-- Any signed-in user may upload PDF documents, ask questions in natural language, read generated answers, and inspect the cited source pages.
+- Every user must sign in with their company account to use the system.
+- **Employee:** may search the shared company knowledge base and their own private documents, upload private PDF documents, ask questions in natural language, read generated answers, and inspect the cited source pages. An employee sees only their own conversations and their own private documents.
+- **Editor:** everything an employee can do, plus upload, replace, and delete documents in the shared company knowledge base.
+- **Admin:** everything an editor can do, plus see processing status and errors for all documents and manage roles (roles are assigned in the identity provider).
+- Answers can cite both shared documents and the asking user's private documents, never another user's private documents.
 - Any signed-in user may view the "insufficient evidence" notice when the system cannot answer reliably. The system never fabricates citations. The notice is a warning only; the answer is never blocked. The system still gives an answer based on the general knowledge of the AI model, to reduce hallucination. That answer is clearly labeled as not coming from the uploaded document and carries no page citations.
 - The system performs all processing automatically: text extraction, OCR, indexing, retrieval, visual interpretation, and answer generation.
 - The development team configures the pipeline, selects and integrates the models and tools, prepares the evaluation dataset, runs tests, and documents results.
-- The user can delete the source reference document and the conversation.
+- A user can delete their own private documents and their own conversations. Shared documents can be deleted only by editors and admins.
 - Deleting a source document removes the file and its extracted text, embeddings, and page images. Conversation history stays intact: past questions and answers remain visible, but their citations to the deleted document stop working (shown as unavailable or removed). New questions in the same conversation cannot retrieve from the deleted document, and can only use the general conversation context.
 - Deleting a conversation removes its messages; it does not delete any uploaded documents.
 
@@ -76,5 +84,5 @@ By March 31, 2027, the deliverables also include an evaluation report, and docum
 ## Questions for me
 
 1. **File formats.** "Who uses it" mentions Google Docs, slide decks, and other file formats, but everything in scope is PDF only. Is PDF the only supported input for this prototype?
-2. **Where files are stored.** Cloud or local is still undecided. Who decides, and by which milestone?
+2. ~~**Where files are stored.**~~ Decided: on the company's own server (on-premise).
 3. **Evaluation targets.** No numbers are given for what counts as good enough on retrieval, correctness, citation accuracy, or response time. How big should the question set be, which visual-content cases are "selected", and what results mean the evaluation passes?
