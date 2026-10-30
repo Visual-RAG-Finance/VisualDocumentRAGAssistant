@@ -29,9 +29,10 @@ The backend is written in Python, building on existing Python libraries and pret
 - Text extraction from digital PDFs and OCR for scanned pages.
 - Semantic search via embeddings and a vector database to retrieve relevant passages and their source pages.
 - Visual content retrieval and interpretation for selected tables, charts, and diagrams using a vision-language model.
-- AI answer generation with document name and page-number citations, plus an indicator when evidence is insufficient (the answer is never blocked).
+- AI answer generation with document name and page-number citations. When a question is out of context or evidence is insufficient, ungrounded answers are blocked from hallucination: the system honestly informs the user that the uploaded sources do not cover the topic and highlights what the documents actually focus on.
 - A simple web interface for uploading PDFs, asking questions, viewing answers, and inspecting referenced pages.
 - Evaluation using a prepared question set: retrieval performance, answer correctness, citation accuracy, and response time, comparing digital vs. scanned PDFs and selected visual-content cases.
+- Multi-user collaboration features such as shared documents.
 
 ### Out of scope
 
