@@ -26,23 +26,24 @@ The backend is written in Python, building on existing Python libraries and pret
 - Text extraction from digital PDFs and OCR for scanned pages.
 - Semantic search via embeddings and a vector database to retrieve relevant passages and their source pages.
 - Visual content retrieval and interpretation for selected tables, charts, and diagrams using a vision-language model.
-- AI answer generation with document name and page-number citations, plus an indicator when evidence is insufficient (the answer is never blocked).
+- AI answer generation with document name and page-number citations. When a question is out of context or evidence is insufficient, ungrounded answers are blocked from hallucination: the system honestly informs the user that the uploaded sources do not cover the topic and highlights what the documents actually focus on.
 - A simple web interface for uploading PDFs, asking questions, viewing answers, and inspecting referenced pages.
 - Evaluation using a prepared question set: retrieval performance, answer correctness, citation accuracy, and response time, comparing digital vs. scanned PDFs and selected visual-content cases.
+- Multi-user collaboration features such as shared documents.
 
 ### Out of scope
 
 - Training language or vision-language models from scratch (existing pretrained models only).
 - Broad, general-purpose visual interpretation across all document types — visual handling is limited to a manageable set of examples.
-- Multi-user collaboration features such as shared documents or shared conversations.
+- Shared conversations (all chat sessions and conversation history remain strictly private to each individual user).
 
 - Production-scale deployment; the deliverable is a working prototype.
 
 ## What it keeps
 
 - User account details needed for sign-in.
-- History of conversation, tied to the user's account and kept until the user chooses to delete it.
-- Uploaded PDF files and their document metadata (file name, page count, page numbers). Where the source files are persisted (cloud or locally) is to be decided with the team after researching and thinking.
+- History of conversation, tied to each user's private account and kept until the user chooses to delete it.
+- Uploaded PDF files, their document metadata (file name, page count, page numbers), and document sharing permissions. Where the source files are persisted (cloud or locally) is to be decided with the team after researching and thinking.
 - Extracted text and OCR output, stored with page-level references to support source tracking.
 - Embeddings of text passages (and selected visual content) stored in a vector database for semantic retrieval.
 - Page images or references for visual content used in multimodal interpretation.
@@ -51,14 +52,16 @@ The backend is written in Python, building on existing Python libraries and pret
 
 ## Who may do what
 
-- Every user must sign in with an account to use the system. A user can see only their own documents and conversations.
-- Any signed-in user may upload PDF documents, ask questions in natural language, read generated answers, and inspect the cited source pages.
-- Any signed-in user may view the "insufficient evidence" notice when the system cannot answer reliably. The system never fabricates citations. The notice is a warning only; the answer is never blocked. The system still gives an answer based on the general knowledge of the AI model, to reduce hallucination. That answer is clearly labeled as not coming from the uploaded document and carries no page citations.
+- Every user must sign in with an account to use the system. A user can access their own uploaded documents and documents shared with them by other users. Conversations remain strictly private to each user (no shared conversations).
+- Any signed-in user may upload PDF documents, share documents with other users, ask questions in natural language grounded in their accessible documents, read generated answers, and inspect the cited source pages.
+- Any signed-in user asking questions not covered by their uploaded sources receives an honest response that the sources do not cover the topic. The system blocks hallucination by refusing to answer from ungrounded general knowledge; instead, it clearly informs the user of the mismatch and summarizes what the documents actually focus on (e.g., *"Your sources do not cover [topic]. Instead, your notebook focuses on..."*), carrying no page citations.
 - The system performs all processing automatically: text extraction, OCR, indexing, retrieval, visual interpretation, and answer generation.
 - The development team configures the pipeline, selects and integrates the models and tools, prepares the evaluation dataset, runs tests, and documents results.
-- The user can delete the source reference document and the conversation.
-- Deleting a source document removes the file and its extracted text, embeddings, and page images. Conversation history stays intact: past questions and answers remain visible, but their citations to the deleted document stop working (shown as unavailable or removed). New questions in the same conversation cannot retrieve from the deleted document, and can only use the general conversation context.
-- Deleting a conversation removes its messages; it does not delete any uploaded documents.
+- Users can manage their documents and conversations:
+  - An owner who uploaded a document may delete it or manage who it is shared with. Deleting an owned document removes the file, its sharing records, extracted text, embeddings, and page images for all users.
+  - A collaborator with whom a document was shared may remove it from their library without deleting the owner's file.
+  - Deleting a source document preserves past conversation history: existing Q&As remain visible, but citations to the deleted document stop working (shown as unavailable or removed). New questions in the same conversation cannot retrieve from the deleted document, and can only use the general conversation context.
+- Deleting a conversation removes its messages; it does not delete any uploaded or shared documents.
 
 ## Done when
 
