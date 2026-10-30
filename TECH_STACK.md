@@ -28,7 +28,7 @@
 | Model serving | **Ollama** (local), called through its **OpenAI-compatible API** | Same client code can point to a hosted API for the demo if a laptop is too slow. |
 | Answer LLM | **Qwen3 8B** (Q4 quantized) — fallback **Qwen3 4B** for weak machines | Good instruction-following and evidence-only answering at a size that fits 8 GB VRAM. |
 | VLM (visual QA) | **Qwen2.5-VL 7B** (Q4) — fallback **Qwen2.5-VL 3B**; evaluate **Qwen3-VL 8B** as a single model for both roles | Reads charts, tables, and diagrams from cropped page images. |
-| RAG framework | **None — direct libraries** (no LangChain) | The pipeline is small; custom page citations and visual routing are easier to keep explicit and testable. |
+| RAG framework | **None — direct libraries** (no LangChain) | The pipeline is small; custom page citations and visual routing are easier to keep explicit and testable. Full comparison in [LOCAL_RAG_ARCHITECTURE.md §5](LOCAL_RAG_ARCHITECTURE.md#5-langchain-or-build-it-ourselves). |
 | Frontend | **React + TypeScript + Vite** | As in the guide. |
 | UI styling | **Tailwind CSS + shadcn/ui** | Accessible prebuilt components (dialogs, toasts, forms) without a heavy UI framework. |
 | Frontend data / routing | **TanStack Query + React Router** | Handles loading/error states and polling of processing status. |
@@ -110,6 +110,8 @@ Deleting a document cascades to `pages` and `chunks` and removes files from stor
 
 ## 4. Hardware Targets
 
+> Detailed tiers, memory estimates, measured team machines, and the benchmark protocol are in [LOCAL_RAG_ARCHITECTURE.md](LOCAL_RAG_ARCHITECTURE.md#4-hardware-considerations). Our first measured laptop has a 4 GB RTX 3050, so its default models are Qwen3 4B + Qwen2.5-VL 3B.
+
 | Machine | What it can run |
 | :---- | :---- |
 | NVIDIA GPU with **≥ 8 GB VRAM**, 16 GB RAM | Qwen3 8B + Qwen2.5-VL 7B (Q4), loaded one at a time by Ollama. Recommended dev/demo machine. |
@@ -183,9 +185,11 @@ visual-rag-assistant/
 DATABASE_URL=postgresql+psycopg://rag:rag@localhost:5432/rag
 STORAGE_DIR=./storage
 LLM_BASE_URL=http://localhost:11434/v1
-LLM_MODEL=qwen3:8b
-VLM_MODEL=qwen2.5vl:7b
+LLM_MODEL=qwen3:4b          # qwen3:8b on GPUs with >= 8 GB VRAM
+VLM_MODEL=qwen2.5vl:3b      # qwen2.5vl:7b on GPUs with >= 8 GB VRAM
+LLM_NUM_CTX=4096
 EMBEDDING_MODEL=BAAI/bge-m3
+EMBEDDING_DEVICE=cpu        # cuda on GPUs with >= 8 GB VRAM
 RERANKER_MODEL=BAAI/bge-reranker-v2-m3
 OCR_LANGS=eng
 CHUNK_TOKENS=500
