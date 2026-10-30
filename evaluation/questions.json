@@ -1,0 +1,13 @@
+[
+  {
+    "id": "q001",
+    "question": "Example: What was total revenue in 2025?",
+    "document": "example-annual-report.pdf",
+    "pages": [12],
+    "expected_answer": "Example: $4M",
+    "question_language": "en",
+    "evidence_language": "en",
+    "content_type": "chart",
+    "answerable": true
+  }
+]

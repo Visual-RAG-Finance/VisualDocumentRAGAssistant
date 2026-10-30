@@ -119,6 +119,9 @@ sequenceDiagram
     A->>R: search(question, user)
     R->>D: vector top 20 + keyword top 20<br/>WHERE shared OR owner = user
     R->>R: merge (RRF) → rerank → top 5
+    opt best score below MIN_RELEVANCE_SCORE
+        A-->>F: not-covered response + closest documents' summaries (stop here)
+    end
     alt a top hit is a figure / table / scanned page
         A->>V: cropped image + question
         V-->>A: visual reading
@@ -127,7 +130,7 @@ sequenceDiagram
     L-->>F: streamed tokens (SSE)
     A->>A: keep only citations that match retrieved chunks
     A->>D: save message + citations
-    A-->>F: final citations / insufficient-evidence flag
+    A-->>F: final citations, or not-covered response if the model replied NOT_COVERED
 ```
 
 ### 1.4 Where each step runs
@@ -393,7 +396,7 @@ macOS: Apple menu → About This Mac (chip and memory).
 | Reranking | bge-reranker | Thin wrapper only |
 | Visual routing (send figure to VLM) | Custom | **No** — custom logic either way |
 | Prompt + LLM call + streaming | OpenAI-compatible client | Some convenience |
-| Citation validation, insufficient-evidence rule | Custom | **No** — custom logic either way |
+| Citation validation, strict not-covered blocking | Custom | **No** — custom logic either way |
 | Conversation history | Our `messages` table | Small help, but we already store history ourselves |
 
 Most of the difficult parts of this project (layout, OCR, visual routing, access control, page citations, evaluation) are **not things LangChain does for us**.

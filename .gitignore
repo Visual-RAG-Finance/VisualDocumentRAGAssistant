@@ -1,0 +1,28 @@
+# Environment
+.env
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+
+# Runtime data (uploaded PDFs, page images)
+storage/
+
+# Evaluation: keep the question set, ignore large source PDFs and raw run output
+evaluation/documents/*
+!evaluation/documents/.gitkeep
+evaluation/results/*
+!evaluation/results/.gitkeep
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

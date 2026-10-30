@@ -62,7 +62,7 @@ The backend is written in Python, building on existing Python libraries and pret
 - **Editor:** everything an employee can do, plus upload, replace, and delete documents in the shared company knowledge base.
 - **Admin:** everything an editor can do, plus see processing status and errors for all documents and manage roles (roles are assigned in the identity provider).
 - Answers can cite both shared documents and the asking user's private documents, never another user's private documents.
-- Any signed-in user may view the "insufficient evidence" notice when the system cannot answer reliably. The system never fabricates citations. The notice is a warning only; the answer is never blocked. The system still gives an answer based on the general knowledge of the AI model, to reduce hallucination. That answer is clearly labeled as not coming from the uploaded document and carries no page citations.
+- Any signed-in user may receive the "not covered by your documents" response when the system cannot answer reliably. In that case no answer is generated from the AI model's general knowledge: the system says honestly that the documents the user can access do not cover the question, and lists the closest documents with a short note on what each one covers. The system never fabricates answers or citations.
 - The system performs all processing automatically: text extraction, OCR, indexing, retrieval, visual interpretation, and answer generation.
 - The development team configures the pipeline, selects and integrates the models and tools, prepares the evaluation dataset, runs tests, and documents results.
 - A user can delete their own private documents and their own conversations. Shared documents can be deleted only by editors and admins.

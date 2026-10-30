@@ -64,6 +64,8 @@ flowchart LR
     D --> F[Chunker<br/>by section, ~500 tokens, 15% overlap]
     D --> G[Figures & tables<br/>crop with PyMuPDF → PNG]
     G --> H[VLM<br/>short description per figure]
+    D --> SM[LLM<br/>one-paragraph document summary]
+    SM --> J
     F --> I[BGE-M3 embeddings]
     H --> I
     I --> J[(PostgreSQL + pgvector<br/>chunks, vectors, page refs, visibility)]
@@ -91,14 +93,19 @@ flowchart LR
     V --> U
     U --> W[Citation check<br/>each citation must map to a retrieved chunk]
     W --> X[Stream answer + citations<br/>SSE → React]
-    W -->|weak / no evidence| Y[Insufficient-evidence notice<br/>+ general-knowledge answer, no citations]
+    S -->|best score below threshold| Y[Not-covered response<br/>no generated answer<br/>+ closest documents and what they cover]
+    U -->|model replies NOT_COVERED| Y
 ```
 
 Key rules:
 
 - Retrieval searches **shared documents + the signed-in user's own private documents only**. This is enforced in the SQL query, never in the prompt.
 - The LLM cites evidence by **chunk ID**; the backend turns chunk IDs into document name + page. Any citation that does not match a retrieved chunk is dropped.
-- When the best reranker score is below a threshold, the answer is labeled as **not from the company's documents** and carries no citations (per PLAN.md).
+- **Strict grounding — ungrounded answers are blocked** (per PLAN.md). Two checks:
+  1. **Before generation:** if the best reranker score is below a threshold (`MIN_RELEVANCE_SCORE`, tuned on the evaluation set), the LLM is not called for an answer.
+  2. **During generation:** the prompt tells the model to reply only `NOT_COVERED` when the evidence does not answer the question. The backend detects this and also blocks.
+- In both cases the user gets a **not-covered response**: a fixed message that the documents they can access don't cover the question, plus the 3 closest documents with their stored one-paragraph summaries ("what this document focuses on"). No general-knowledge answer, no citations.
+- Unanswerable questions are part of the evaluation set, so the threshold can be tuned: too high blocks good answers, too low lets guesses through.
 - The VLM is called only when a selected hit needs visual reading — never on every page.
 
 ---
@@ -139,11 +146,11 @@ sequenceDiagram
 | Table | Key fields |
 | :---- | :---- |
 | `users` | id, idp_subject (Keycloak `sub`, unique), email, display_name, role, last_login_at |
-| `documents` | id, owner_id, **visibility** (`shared` / `private`), filename, storage_path, page_count, status (`uploaded` / `processing` / `ready` / `failed`), error |
+| `documents` | id, owner_id, **visibility** (`shared` / `private`), filename, storage_path, page_count, **summary** (one paragraph, generated at ingest, used in not-covered responses), status (`uploaded` / `processing` / `ready` / `failed`), error |
 | `pages` | id, document_id, page_number, is_scanned, image_path, ocr_confidence |
 | `chunks` | id, document_id, page_number, bbox, kind (`text` / `table` / `figure`), content, embedding `vector(1024)`, tsv `tsvector`, image_path |
 | `conversations` | id, user_id, title, created_at |
-| `messages` | id, conversation_id, role, content, evidence_status (`grounded` / `insufficient`) |
+| `messages` | id, conversation_id, role, content, evidence_status (`grounded` / `not_covered`) |
 | `citations` | id, message_id, chunk_id (nullable), document_name, page_number |
 
 Retrieval access rule (always part of the search query):
@@ -272,6 +279,7 @@ CHUNK_TOKENS=500
 CHUNK_OVERLAP=0.15
 TOP_K_RETRIEVE=20
 TOP_K_FINAL=5
+MIN_RELEVANCE_SCORE=0.3     # placeholder; tune on the evaluation set
 ```
 
 Model names and the identity provider are config values, so swapping a model or connecting a real company directory needs no code changes.
@@ -310,3 +318,4 @@ If a model fails its test, switch to the listed fallback — the rest of the sta
 | 9 | Ollama now, vLLM path for larger companies, behind an OpenAI-compatible client | Simple prototype; scalable serving later without code changes. |
 | 10 | RQ + Redis job queue | Several employees uploading at once must not block the API. |
 | 11 | Python 3.12 (pending team confirmation) | Widest ML library support today. |
+| 12 | Strict grounding: ungrounded answers are blocked; no general-knowledge fallback | Prevents hallucinated answers; the user is told what the documents do cover instead. |
