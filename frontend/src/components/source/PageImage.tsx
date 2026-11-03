@@ -16,10 +16,20 @@ interface PageImageProps {
   pageNumber: number;
   alt: string;
   highlight?: BoundingBox | null;
+  /** For a small preview inside a button: shows no text, and no nested Try again button. */
+  thumbnail?: boolean;
 }
 
-export function PageImage({ documentId, pageNumber, alt, highlight }: PageImageProps) {
+export function PageImage({
+  documentId,
+  pageNumber,
+  alt,
+  highlight,
+  thumbnail = false,
+}: PageImageProps) {
   const { url, query } = usePageImage(documentId, pageNumber);
+
+  if (thumbnail && !url) return <PageState>{null}</PageState>;
 
   if (query.isError) {
     if (query.error instanceof ApiError && query.error.status === 404) {

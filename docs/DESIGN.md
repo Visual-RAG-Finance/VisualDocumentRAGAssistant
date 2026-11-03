@@ -98,7 +98,7 @@ Desktop only, designed at 1440×900.
 | **Chat** | new/empty · streaming · answer with citations · source panel open (page, figure/table crop, scanned page) · not-covered · backend or model unavailable · citation to deleted document · delete conversation confirm |
 | **Documents** | list · empty · processing with progress · failed with retry · search and shared/private filter · row actions menu · upload dialog · delete confirm · admin view of all documents |
 | **Document viewer** | page image, thumbnails or next/previous, page number, back to list |
-| **Admin** (admin only) | read-only users and roles list, note that changes are made in Keycloak |
+| **Admin** (admin only) | read-only users and roles list, note that changes are made in Keycloak · loading · empty · error |
 | **Auth** | redirect to Keycloak (no form of ours) · session expired · no access / no role |
 
 ### Mock sign-in during development

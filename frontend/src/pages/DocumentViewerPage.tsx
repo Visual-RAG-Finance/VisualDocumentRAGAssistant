@@ -86,7 +86,7 @@ function DocumentViewer({ document }: { document: Document }) {
                   number === page ? "border-ink" : "border-transparent",
                 )}
               >
-                <PageImage documentId={document.id} pageNumber={number} alt="" />
+                <PageImage documentId={document.id} pageNumber={number} alt="" thumbnail />
               </span>
               <span
                 className={cn(
@@ -131,7 +131,13 @@ export function DocumentViewerPage() {
             ? "This document doesn't exist or isn't available to you."
             : "Couldn't load this document."
         }
-      />
+      >
+        {!missing && (
+          <Button variant="secondary" className="px-4" onClick={() => void document.refetch()}>
+            Try again
+          </Button>
+        )}
+      </PagePlaceholder>
     );
   }
   return <DocumentViewer document={document.data} />;

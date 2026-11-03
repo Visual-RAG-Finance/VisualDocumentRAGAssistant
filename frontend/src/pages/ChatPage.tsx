@@ -128,6 +128,8 @@ export function ChatPage() {
   const summary = conversations.data?.items.find((item) => item.id === conversationId);
   const title = conversationId ? (summary?.title ?? conversation.data?.title ?? "Chat") : "New chat";
   const busy = creating || answer !== null;
+  const conversationMissing =
+    conversation.error instanceof ApiError && conversation.error.status === 404;
   const openCitation = messages
     .find((message) => message.id === openSource?.messageId)
     ?.citations.find((citation) => citation.position === openSource?.position && citation.available);
@@ -190,7 +192,7 @@ export function ChatPage() {
   function renderContent() {
     if (!conversationId) return <Greeting />;
     if (conversation.isError && !activeAnswer) {
-      if (conversation.error instanceof ApiError && conversation.error.status === 404) {
+      if (conversationMissing) {
         return <CenteredState title="This conversation doesn't exist or was deleted." />;
       }
       return (
@@ -239,19 +241,21 @@ export function ChatPage() {
       <div className="flex min-w-0 flex-1 flex-col">
         <PageHeader title={title} />
         {renderContent()}
-        <div className="flex shrink-0 flex-col items-center gap-2 px-4 pb-7">
-          {sendFailed && (
-            <p role="alert" className="text-[13px] text-ink">
-              Your question wasn't sent. Try again.
-            </p>
-          )}
-          <Composer
-            value={draft}
-            onChange={setDraft}
-            onSubmit={() => void handleSubmit()}
-            disabled={busy}
-          />
-        </div>
+        {!conversationMissing && (
+          <div className="flex shrink-0 flex-col items-center gap-2 px-4 pb-7">
+            {sendFailed && (
+              <p role="alert" className="text-[13px] text-ink">
+                Your question wasn't sent. Try again.
+              </p>
+            )}
+            <Composer
+              value={draft}
+              onChange={setDraft}
+              onSubmit={() => void handleSubmit()}
+              disabled={busy}
+            />
+          </div>
+        )}
       </div>
       {openCitation && <SourcePanel citation={openCitation} onClose={closeSource} />}
     </div>

@@ -6,6 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { formatDay } from "@/lib/dates";
 import type { Document, DocumentStage } from "@/types/api";
 
 const STAGE_NAMES: Record<DocumentStage, string> = {
@@ -17,13 +18,6 @@ const STAGE_NAMES: Record<DocumentStage, string> = {
 };
 
 const VISIBILITY_NAMES = { shared: "Shared", private: "Private" } as const;
-
-function formatUploaded(value: string): string {
-  const date = new Date(value);
-  if (date.toDateString() === new Date().toDateString()) return "Today";
-  const month = date.toLocaleDateString("en-US", { month: "short" });
-  return `${date.getDate()} ${month} ${date.getFullYear()}`;
-}
 
 function StatusCell({
   document,
@@ -202,7 +196,7 @@ export function DocumentsTable({
               />
             </td>
             <td className={cellClasses}>{document.page_count ?? "—"}</td>
-            <td className={cellClasses}>{formatUploaded(document.uploaded_at)}</td>
+            <td className={cellClasses}>{formatDay(document.uploaded_at)}</td>
             <td>
               {document.visibility === "shared" && !document.can_delete ? (
                 <LockedActions document={document} />

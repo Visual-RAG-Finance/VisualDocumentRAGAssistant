@@ -1,11 +1,13 @@
 import { getAccessToken } from "@/auth/mockAuth";
 import type {
+  AdminUser,
   ApiErrorBody,
   ApiList,
   Conversation,
   ConversationSummary,
   Document,
   Me,
+  PublicConfig,
   Scope,
   Visibility,
 } from "@/types/api";
@@ -61,7 +63,9 @@ async function getJson<T>(path: string, method = "GET"): Promise<T> {
 }
 
 export const api = {
+  getConfig: () => getJson<PublicConfig>("/api/config"),
   getMe: () => getJson<Me>("/api/me"),
+  getAdminUsers: () => getJson<ApiList<AdminUser>>("/api/admin/users"),
   getScope: () => getJson<Scope>("/api/scope"),
   getConversations: () => getJson<ApiList<ConversationSummary>>("/api/conversations"),
   getConversation: (id: string) => getJson<Conversation>(`/api/conversations/${id}`),

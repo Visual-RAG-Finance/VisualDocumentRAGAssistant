@@ -20,6 +20,14 @@ export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: api.getMe });
 }
 
+export function usePublicConfig() {
+  return useQuery({ queryKey: ["config"], queryFn: api.getConfig });
+}
+
+export function useAdminUsers() {
+  return useQuery({ queryKey: ["admin-users"], queryFn: api.getAdminUsers });
+}
+
 export function useScope() {
   return useQuery({ queryKey: ["scope"], queryFn: api.getScope });
 }

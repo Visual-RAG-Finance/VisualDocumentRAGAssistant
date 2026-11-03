@@ -185,6 +185,35 @@ describe("document viewer", () => {
     ).toBeInTheDocument();
   });
 
+  it("offers Try again when the document can't load", async () => {
+    let attempts = 0;
+    useHandlers(
+      http.get("/api/documents/d1", () => {
+        attempts += 1;
+        return attempts === 1
+          ? HttpResponse.json({ code: "forbidden", message: "No." }, { status: 403 })
+          : undefined;
+      }),
+    );
+    renderApp(<App />, "/documents/d1");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("heading", { name: "HR_Policy_2026.pdf" })).toBeInTheDocument();
+  });
+
+  it("offers one Try again when page images fail, not one inside each thumbnail", async () => {
+    useHandlers(
+      http.get("/api/documents/:id/pages/:page/image", () =>
+        HttpResponse.json({ code: "forbidden", message: "No." }, { status: 403 }),
+      ),
+    );
+    renderApp(<App />, "/documents/d1?page=4");
+
+    expect(await screen.findByText("Couldn't load this page.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+  });
+
   it("has a link back to Documents", async () => {
     renderAt("/documents/d1");
 

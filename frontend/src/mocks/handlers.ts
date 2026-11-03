@@ -23,34 +23,36 @@ import type {
 } from "@/types/api";
 
 // Placeholder APIs with sample data from the prototype, following docs/API_CONTRACT.md.
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
 const users: AdminUser[] = [
   {
     id: "u1",
     display_name: "Sophea Chan",
     email: "sophea.chan@company.com",
     role: "employee",
-    last_login_at: "2026-11-03T02:15:00Z",
+    last_login_at: daysAgo(0),
   },
   {
     id: "u2",
     display_name: "Dara Sok",
     email: "dara.sok@company.com",
     role: "admin",
-    last_login_at: "2026-11-03T01:00:00Z",
+    last_login_at: daysAgo(0),
   },
   {
     id: "u3",
     display_name: "Vannak Heng",
     email: "vannak.heng@company.com",
     role: "editor",
-    last_login_at: "2026-11-02T04:45:00Z",
+    last_login_at: daysAgo(1),
   },
   {
     id: "u4",
     display_name: "Maly Pich",
     email: "maly.pich@company.com",
     role: "employee",
-    last_login_at: "2026-10-28T06:20:00Z",
+    last_login_at: daysAgo(6),
   },
 ];
 

@@ -284,6 +284,7 @@ describe("opening conversations", () => {
     expect(
       await screen.findByText("This conversation doesn't exist or was deleted."),
     ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Ask about your documents")).not.toBeInTheDocument();
   });
 });
 

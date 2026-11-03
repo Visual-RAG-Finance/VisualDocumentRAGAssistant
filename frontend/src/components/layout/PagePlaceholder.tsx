@@ -1,11 +1,24 @@
+import type { ReactNode } from "react";
+
 import { PageHeader } from "@/components/layout/PageHeader";
 
-// Holds a route's place until its screen is built.
-export function PagePlaceholder({ title, message }: { title: string; message: string }) {
+// A page with only a centered message, for loading, error, and not-found states.
+export function PagePlaceholder({
+  title,
+  message,
+  children,
+}: {
+  title: string;
+  message: string;
+  children?: ReactNode;
+}) {
   return (
     <>
       <PageHeader title={title} />
-      <div className="flex flex-1 items-center justify-center text-sm text-muted">{message}</div>
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-muted">
+        {message}
+        {children}
+      </div>
     </>
   );
 }

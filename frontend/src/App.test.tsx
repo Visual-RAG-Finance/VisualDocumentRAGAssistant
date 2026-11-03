@@ -160,7 +160,7 @@ describe("session and access states", () => {
     signInAs("admin");
     renderAt("/admin");
 
-    expect(await screen.findByText("The users list is built in Step 7.")).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "Vannak Heng" })).toBeInTheDocument();
     expect(screen.queryByText("Admin access required")).not.toBeInTheDocument();
   });
 
