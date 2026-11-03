@@ -2,9 +2,9 @@
 
 **Group 24 · Capstone project (30 Sep 2026 – 31 Mar 2027)**
 
-An on-premise assistant for a company's financial PDFs. Employees upload reports, statements, and invoices, ask questions, and get answers grounded in the documents with document- and page-level citations. It is designed for digital PDFs, scanned pages (OCR), and selected financial tables and charts (vision-language model).
+An on-premise assistant for a company's financial PDFs. Prototype 1 focuses on annual reports and financial statements. Employees ask for figures, explanations, comparisons, and calculations grounded in those documents with document- and page-level citations. It is designed for digital PDFs, scanned pages (OCR), and selected financial tables and charts (vision-language model). Financial advice and forecasts are outside the project scope.
 
-Development is focused on **Prototype 1: English**. **Prototype 2: Khmer** follows, and the **final product must support both English and Khmer by 31 March 2027**. Khmer and bilingual support are planned, not implemented. Documents, questions, answers, and AI models are intended to stay inside the company's network.
+Development is focused on **Prototype 1: English**. **Prototype 2: Khmer** follows, and the **final product must support both English and Khmer by 31 March 2027**. The final product must also answer English questions about Khmer PDFs and Khmer questions about English PDFs, using the question's language for the answer. Khmer and bilingual support are planned, not implemented. Documents, questions, answers, and AI models are intended to stay inside the company's network.
 
 ## Planned capabilities
 
@@ -16,6 +16,7 @@ The backend currently exposes only a health check, and the frontend uses sample 
 - PDF processing: text extraction, scanned-page OCR, layout, tables, figures
 - Hybrid search (vector + keyword) with reranking, filtered to what the user may see
 - Visual question answering on charts, tables, and diagrams
+- Answers that find figures, explain evidence, compare reporting periods, and calculate from cited values
 - Answers with validated document/page citations, and an honest notice when the documents don't cover the question
 - Conversation history per user
 

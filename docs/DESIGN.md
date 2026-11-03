@@ -1,8 +1,8 @@
-# UI Design — Visual Document RAG Assistant
+# UI Design — Finance Visual Document RAG Assistant
 
 Design decisions for the web interface. The visual prototype lives in FigCraft (`VisaulRAG.figcraft`, kept outside this repo); this file is the written source of truth so the frontend can be built without opening it.
 
-Scope: Phase 1 (English only), **desktop only**, **light theme only**. Prototype quality, not production polish.
+Scope: Prototype 1 (English annual reports and financial statements), **desktop only**, **light theme only**. Prototype quality, not production polish. The final system must support English questions about Khmer PDFs and Khmer questions about English PDFs; Khmer interface translation has not been decided.
 
 ## 1. Principles
 
@@ -131,6 +131,8 @@ The UI hides or disables by role for clarity only. The backend enforces access (
 - Delete document warning must state that citations to the deleted document will show as unavailable ([PLAN.md](PLAN.md)).
 - Delete conversation warning must state that its messages are removed and uploaded documents are not affected ([PLAN.md](PLAN.md)).
 - Citations come from backend metadata (document + page), never from model text. The chip shows what the backend returns.
+- Finance answers may find figures, explain evidence, compare figures or periods, and calculate from cited values. Calculations show their inputs, units, and period. Do not present financial advice or forecasts.
+- In the final bilingual system, answer in the question's language even when the source PDF is in the other language.
 
 ## 8. Accessibility and behavior
 
@@ -145,4 +147,4 @@ The UI hides or disables by role for clarity only. The backend enforces access (
 
 ## 10. Out of scope
 
-Dark theme, mobile and tablet layouts, answer feedback (thumbs), suggested questions, Khmer UI (Phase 2), role editing inside our app, a separate replace-document action.
+Dark theme, mobile and tablet layouts, answer feedback (thumbs), suggested questions, role editing inside our app, a separate replace-document action. Khmer interface translation is an open decision, separate from the required bilingual question answering.

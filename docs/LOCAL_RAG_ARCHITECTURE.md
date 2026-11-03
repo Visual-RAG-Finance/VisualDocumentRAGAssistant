@@ -1,11 +1,13 @@
 # Group 24 — Architecture, Local LLMs, Hardware, and LangChain
 
-**Project:** Visual Document RAG Assistant
+**Project:** Finance Visual Document RAG Assistant
 **Phase:** 1 (English first)
 **Date:** 30 October 2026
 **Companion to:** [TECH_STACK.md](TECH_STACK.md)
 
 **What "local" means in this project:** the assistant is installed **on-premise inside one company**. It runs on the company's own server, uses only that company's documents, and is used by all of its employees through a browser. Nothing — documents, questions, answers, or model calls — leaves the company network. Our laptops are used for **development and the demo**; the target is a **company server**.
+
+**Document and language scope:** Prototype 1 must read English annual reports and financial statements and answer requests to find figures, explain evidence, compare figures or periods, and calculate from cited values. It does not provide financial advice or forecasts. Prototype 2 adds Khmer. The final system, due 31 March 2027, must also answer English questions about Khmer PDFs and Khmer questions about English PDFs, in the question's language. Cross-language retrieval and numerical accuracy must be measured; Khmer interface translation is undecided.
 
 This document answers the open team concerns:
 
@@ -377,7 +379,7 @@ macOS: Apple menu → About This Mac (chip and memory).
 
 ### 4.6 Benchmark protocol (M1 / early M2, repeated in M5)
 
-1. **Single user:** 10 fixed English questions over 3 sample PDFs (text, table, chart). For each model candidate record: load time, time to first token, tokens per second (`ollama run <model> --verbose`), peak VRAM/RAM, `ollama ps` CPU/GPU split, and whether the answer is correct and cites the right chunk.
+1. **Single user:** 10 fixed English questions over 3 sample annual reports or financial statements (figures, explanations, comparisons, calculations, tables, charts). For each model candidate record: load time, time to first token, tokens per second (`ollama run <model> --verbose`), peak VRAM/RAM, `ollama ps` CPU/GPU split, whether the answer is correct (including the value, unit, and period), and whether it cites the right chunk. Add both cross-language directions for the final evaluation.
 2. **Concurrent users (M5):** 3–5 simulated users asking at the same time on the demo machine (e.g. a small Python script with `httpx` + `asyncio`). Record median and slowest response time.
 3. Save results to `docs/model-comparison.md` and set the defaults per tier in `.env.example`.
 

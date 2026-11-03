@@ -4,7 +4,7 @@ Group 24 · Capstone project plan
 
 ## What it is
 
-A web-based Finance Visual Document RAG Assistant that lets employees upload financial PDFs, ask questions in natural language, and receive AI-generated answers grounded in the documents — complete with page-level source references.
+A web-based Finance Visual Document RAG Assistant that lets employees upload financial PDFs, ask questions in natural language, and receive AI-generated answers grounded in the documents — complete with page-level source references. Prototype 1 must read annual reports and financial statements and answer questions that find a figure, explain evidence, compare figures or periods, or calculate from figures in the documents. It does not give financial advice or forecasts.
 
 The system extracts text from digital PDFs, applies OCR to scanned pages, retrieves relevant passages and visual content (especially financial tables and charts), and uses language and vision-language models for selected visual interpretation. Evaluation checks financial values together with their currencies, units, and reporting periods.
 
@@ -16,22 +16,23 @@ The backend is written in Python, building on existing Python libraries and pret
 
 | Stage | Document and question languages | Target |
 | :---- | :---- | :---- |
-| Prototype 1 — current focus | English financial PDFs and English questions | English visual prototype by M4 |
+| Prototype 1 — current focus | English annual reports and financial statements; English questions and answers | English visual prototype by M4 |
 | Prototype 2 — planned | Khmer financial PDFs and Khmer questions | Khmer prototype during M5 |
-| Final product — planned | English and Khmer financial PDFs, questions, and answers in one system | Bilingual demo by 31 March 2027 (M6) |
+| Final product — planned | English and Khmer financial PDFs and questions in one system, including English questions about Khmer PDFs and Khmer questions about English PDFs; answers use the question's language | Bilingual demo by 31 March 2027 (M6) |
 
-Khmer and bilingual support are future deliverables; current development focuses on English. The same privacy and citation rules apply at every stage.
+Khmer and bilingual support are future deliverables; current development focuses on English. Whether the interface itself needs Khmer translation is undecided. The same privacy and citation rules apply at every stage.
 
 ## Who uses it
 
-- Employees of one company who need to ask questions about financial PDFs such as annual reports, financial statements, and invoices.
+- Employees of one company who need to ask questions about financial PDFs. Annual reports and financial statements are required for Prototype 1; support for other financial PDF types, such as invoices, has not been decided.
 - The development team (Group 24) — Mr. Thang Saoly, Mr. Tiek Chhunhour, Mr. Yeat David, Mr. Seu PuthPissoth, Mr. Taing Sothyvan, and Mr. Hem Eamsocheat — who build, test, and evaluate the prototype.
 
 ## What is in and what is out
 
 ### In scope
 
-- Financial PDFs only, with English first, then Khmer, then bilingual support by the final deadline.
+- Financial PDFs only, with English annual reports and financial statements first, then Khmer, then cross-language English/Khmer questions by the final deadline.
+- Finding figures, explaining cited evidence, comparing figures or reporting periods, and calculating from cited values. Calculations must show their input values and units.
 - On-premise deployment: one installation runs inside a single company's network, used by that company's employees. Company data never leaves the company.
 - Sign-in through the company's identity provider (single sign-on via OpenID Connect; Keycloak stands in for the company directory in the prototype). Every user must sign in; there is no public self sign-up.
 - Roles: admin, editor, and employee.
@@ -42,12 +43,13 @@ Khmer and bilingual support are future deliverables; current development focuses
 - Visual content retrieval and interpretation for selected tables, charts, and diagrams using a vision-language model.
 - AI answer generation with document name and page-number citations. When a question is out of context or evidence is insufficient, ungrounded answers are blocked from hallucination: the system honestly informs the user that the uploaded sources do not cover the topic and highlights what the documents actually focus on.
 - A simple web interface for uploading PDFs, asking questions, viewing answers, and inspecting referenced pages.
-- Evaluation using a prepared Finance question set: retrieval performance, answer correctness, financial numerical accuracy (value, currency, unit, and period), citation accuracy, and response time, comparing digital vs. scanned PDFs, text vs. tables/charts, and English vs. Khmer vs. bilingual cases.
+- Evaluation using a prepared Finance question set: retrieval performance, answer correctness, financial numerical accuracy (value, currency, unit, and period), citation accuracy, and response time, comparing digital vs. scanned PDFs, text vs. tables/charts, calculations, and English/Khmer same-language and cross-language cases.
 - Multi-user collaboration features such as shared documents.
 
 ### Out of scope
 
 - Non-PDF file formats and broad, non-financial document coverage in this capstone.
+- Financial advice and forecasts.
 - Training language or vision-language models from scratch (existing pretrained models only).
 - Broad, general-purpose visual interpretation across all document types — visual handling is limited to a manageable set of examples.
 - Shared conversations and real-time collaboration (documents can be shared company-wide, conversations stay private).
@@ -88,12 +90,14 @@ The project started on September 30, 2026. A fully completed system is delivered
 - **M1 (Oct 09–19, 2026):** Finalized scope, requirements, related-work review, system architecture, and tool/model selection.
 - **M2 (Oct 20–Nov 13, 2026):** Working English financial PDF upload, page counting, text extraction, scanned-page detection, OCR integration, and page-level metadata storage.
 - **M3 (Nov 14–Dec 16, 2026):** An English text-based financial PDF RAG prototype with embeddings, vector search, question answering, and basic source references, presented at Capstone I.
-- **M4 (Dec 17, 2026–Feb 19, 2027):** Complete Prototype 1 with English visual retrieval and vision-language answering for selected financial tables/charts, improved citations, and digital/scanned PDF tests; begin Khmer work.
-- **M5 (Feb 20–Mar 24, 2027):** Complete Prototype 2 for Khmer financial PDFs and questions, integrate English and Khmer in one system, and evaluate both languages and financial numerical accuracy.
-- **M6 (Mar 25–31, 2027):** Demonstrate the final bilingual English/Khmer product with grounded PDF answers, page references, evaluation results, and final documentation.
+- **M4 (Dec 17, 2026–Feb 19, 2027):** Complete Prototype 1 on English annual reports and financial statements, including figure lookup, explanation, comparison, calculations, visual retrieval for selected tables/charts, and digital/scanned PDF tests; begin Khmer work.
+- **M5 (Feb 20–Mar 24, 2027):** Complete Prototype 2 for Khmer financial PDFs and questions, integrate English and Khmer in one system, and evaluate same-language and cross-language questions and financial numerical accuracy.
+- **M6 (Mar 25–31, 2027):** Demonstrate the final bilingual English/Khmer product, including cross-language questions, grounded PDF answers, page references, evaluation results, and final documentation.
 
 By March 31, 2027, the deliverables include a bilingual English/Khmer system, an evaluation report, and documented strengths and limitations for financial text, tables, charts, and scanned pages.
 
 ## Questions for me
 
 1. **Evaluation targets.** No numbers are given for what counts as good enough on retrieval, correctness, citation accuracy, or response time. How big should the question set be, which visual-content cases are "selected", and what results mean the evaluation passes?
+2. **Additional financial PDFs.** Should later stages support types beyond annual reports and financial statements, such as invoices?
+3. **Interface language.** Must the final product's menus and buttons also be translated into Khmer?
