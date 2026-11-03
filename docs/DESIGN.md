@@ -101,6 +101,10 @@ Desktop only, designed at 1440×900.
 | **Admin** (admin only) | read-only users and roles list, note that changes are made in Keycloak |
 | **Auth** | redirect to Keycloak (no form of ours) · session expired · no access / no role |
 
+### Mock sign-in during development
+
+Until Keycloak is connected, the frontend uses mock sign-in and sign-up screens with demo accounts for each role. They exist only in development builds, never check or save passwords, and are removed when real sign-in is built. The final product still has no sign-in form of ours and no self sign-up ([PLAN.md](PLAN.md)).
+
 ### Not yet in the prototype
 
 These came from checking the prototype against [PLAN.md](PLAN.md). They need frames before the team review:

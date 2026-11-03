@@ -1,0 +1,263 @@
+import type { StreamEvent } from "@/services/chatStream";
+import type { Citation, ClosestDocument, Conversation, Message } from "@/types/api";
+
+const NOT_COVERED_MESSAGE =
+  "I couldn't find an answer in the documents you can access. These are the closest ones, in case one of them helps.";
+
+const CLOSEST_DOCUMENTS: ClosestDocument[] = [
+  {
+    id: "d2",
+    filename: "Employee_Handbook.pdf",
+    summary: "Conduct, leave, benefits and workplace policies for all staff.",
+    visibility: "shared",
+  },
+  {
+    id: "d1",
+    filename: "HR_Policy_2026.pdf",
+    summary: "Annual leave, working hours, remote work and code of conduct.",
+    visibility: "shared",
+  },
+  {
+    id: "d5",
+    filename: "Vendor_Invoices_Scan.pdf",
+    summary: "Scanned supplier invoices and payment records.",
+    visibility: "private",
+  },
+];
+
+const HR_CITATION: Citation = {
+  position: 1,
+  available: true,
+  document_id: "d1",
+  document_name: "HR_Policy_2026.pdf",
+  page_number: 4,
+  page_count: 18,
+  visibility: "shared",
+  kind: "text",
+  is_scanned: false,
+  bbox: { x0: 0.12, y0: 0.3, x1: 0.88, y1: 0.42 },
+};
+
+const HANDBOOK_CITATION: Citation = {
+  position: 2,
+  available: true,
+  document_id: "d2",
+  document_name: "Employee_Handbook.pdf",
+  page_number: 12,
+  page_count: 76,
+  visibility: "shared",
+  kind: "text",
+  is_scanned: false,
+  bbox: { x0: 0.12, y0: 0.55, x1: 0.88, y1: 0.66 },
+};
+
+const FIGURE_CITATION: Citation = {
+  position: 1,
+  available: true,
+  document_id: "d3",
+  document_name: "Q3_Safety_Audit.pdf",
+  page_number: 11,
+  page_count: 42,
+  visibility: "shared",
+  kind: "figure",
+  is_scanned: false,
+  bbox: { x0: 0.15, y0: 0.25, x1: 0.85, y1: 0.6 },
+};
+
+const REMOVED_CITATION: Citation = {
+  position: 2,
+  available: false,
+  document_id: null,
+  document_name: "Employee_Handbook.pdf",
+  page_number: 12,
+  page_count: null,
+  visibility: null,
+  kind: null,
+  is_scanned: null,
+  bbox: null,
+};
+
+const LEAVE_ANSWER =
+  "New employees receive 15 days of paid annual leave in their first year, accruing at 1.25 days per month. Up to 5 unused days can be carried over into the following year.";
+const FIGURE_ANSWER = "Q4 had the most incidents, with 14, compared with 9 in Q3 (Figure 3).";
+
+function userMessage(id: string, content: string, created_at: string): Message {
+  return {
+    id,
+    role: "user",
+    content,
+    evidence_status: null,
+    citations: [],
+    closest_documents: [],
+    created_at,
+  };
+}
+
+function groundedMessage(
+  id: string,
+  content: string,
+  citations: Citation[],
+  created_at: string,
+): Message {
+  return {
+    id,
+    role: "assistant",
+    content,
+    evidence_status: "grounded",
+    citations,
+    closest_documents: [],
+    created_at,
+  };
+}
+
+function notCoveredMessage(id: string, created_at: string): Message {
+  return {
+    id,
+    role: "assistant",
+    content: NOT_COVERED_MESSAGE,
+    evidence_status: "not_covered",
+    citations: [],
+    closest_documents: CLOSEST_DOCUMENTS,
+    created_at,
+  };
+}
+
+export function createSampleConversations(): Conversation[] {
+  const leaveQuestion = "How many days of annual leave do new employees get?";
+  return [
+    {
+      id: "c1",
+      title: "Leave policy questions",
+      updated_at: "2026-11-03T02:15:00Z",
+      messages: [
+        userMessage("m1", leaveQuestion, "2026-11-03T02:14:00Z"),
+        groundedMessage(
+          "m2",
+          LEAVE_ANSWER,
+          [HR_CITATION, HANDBOOK_CITATION],
+          "2026-11-03T02:15:00Z",
+        ),
+      ],
+    },
+    {
+      id: "c2",
+      title: "Q3 safety audit summary",
+      updated_at: "2026-11-02T08:00:00Z",
+      messages: [
+        userMessage("m3", "Which quarter had the most incidents?", "2026-11-02T07:59:00Z"),
+        groundedMessage("m4", FIGURE_ANSWER, [FIGURE_CITATION], "2026-11-02T08:00:00Z"),
+      ],
+    },
+    {
+      id: "c3",
+      title: "Expense claim limits",
+      updated_at: "2026-10-30T10:30:00Z",
+      messages: [
+        userMessage(
+          "m5",
+          "How much can I claim for parking at client sites?",
+          "2026-10-30T10:29:00Z",
+        ),
+        notCoveredMessage("m6", "2026-10-30T10:30:00Z"),
+      ],
+    },
+    {
+      id: "c4",
+      title: "Server room access rules",
+      updated_at: "2026-10-28T09:30:00Z",
+      messages: [userMessage("m7", "Who can enter the server room?", "2026-10-28T09:30:00Z")],
+    },
+    {
+      id: "c5",
+      title: "Old leave question",
+      updated_at: "2026-10-20T09:30:00Z",
+      messages: [
+        userMessage("m8", leaveQuestion, "2026-10-20T09:29:00Z"),
+        groundedMessage("m9", LEAVE_ANSWER, [HR_CITATION, REMOVED_CITATION], "2026-10-20T09:30:00Z"),
+      ],
+    },
+  ];
+}
+
+function splitIntoTokens(text: string): string[] {
+  return text.match(/\S+\s*/g) ?? [];
+}
+
+let nextMessageId = 100;
+
+/**
+ * Produces events one at a time. Like the real backend, the question is saved first and the
+ * answer is saved only when it finishes.
+ */
+export function* answerEvents(
+  conversation: Conversation,
+  question: string,
+  isRetry: boolean,
+): Generator<StreamEvent> {
+  const now = new Date().toISOString();
+  const lower = question.toLowerCase();
+
+  let userMessageId = conversation.messages.at(-1)?.id ?? "";
+  if (!isRetry) {
+    userMessageId = `m${nextMessageId++}`;
+    conversation.messages.push(userMessage(userMessageId, question, now));
+    conversation.title ??= question.slice(0, 60);
+  }
+  conversation.updated_at = now;
+
+  yield { event: "start", data: { user_message_id: userMessageId } };
+
+  function* tokens(text: string): Generator<StreamEvent> {
+    for (const token of splitIntoTokens(text)) yield { event: "token", data: { text: token } };
+  }
+
+  if (lower.includes("fail") && !isRetry) {
+    yield* tokens("This partial answer is discarded");
+    yield {
+      event: "error",
+      data: { code: "model_unavailable", message: "The model is unavailable." },
+    };
+    return;
+  }
+
+  let message: Message;
+  const groundedAnswer = lower.includes("leave")
+    ? { text: LEAVE_ANSWER, citations: [HR_CITATION, HANDBOOK_CITATION] }
+    : lower.includes("safety") || lower.includes("incident")
+      ? { text: FIGURE_ANSWER, citations: [FIGURE_CITATION] }
+      : null;
+
+  if (groundedAnswer) {
+    yield* tokens(groundedAnswer.text);
+    yield { event: "citations", data: { citations: groundedAnswer.citations } };
+    message = groundedMessage(
+      `m${nextMessageId++}`,
+      groundedAnswer.text,
+      groundedAnswer.citations,
+      now,
+    );
+  } else {
+    yield {
+      event: "not_covered",
+      data: { message: NOT_COVERED_MESSAGE, closest_documents: CLOSEST_DOCUMENTS },
+    };
+    message = notCoveredMessage(`m${nextMessageId++}`, now);
+  }
+
+  conversation.messages.push(message);
+  yield { event: "done", data: { message } };
+}
+
+export function sseResponse(events: Iterable<StreamEvent>, delayMs: number): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      for (const { event, data } of events) {
+        if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+        controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+      }
+      controller.close();
+    },
+  });
+  return new Response(stream, { headers: { "Content-Type": "text/event-stream" } });
+}

@@ -18,6 +18,7 @@ This file tells AI coding assistants (Claude Code, Copilot, Cursor, Codex, etc.)
 | Tech stack, pipeline, data model, config | [docs/TECH_STACK.md](docs/TECH_STACK.md) |
 | Architecture, models, hardware, LangChain decision | [docs/LOCAL_RAG_ARCHITECTURE.md](docs/LOCAL_RAG_ARCHITECTURE.md) |
 | UI tokens, layout, components, screens, role rules | [docs/DESIGN.md](docs/DESIGN.md) |
+| REST and streaming API between frontend and backend (draft) | [docs/API_CONTRACT.md](docs/API_CONTRACT.md) |
 
 If code and docs disagree, point it out. Don't silently pick one.
 

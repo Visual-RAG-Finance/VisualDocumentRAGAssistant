@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+/* Design tokens from docs/DESIGN.md section 2. The default palette and shadows are
+   removed so that only approved values can be used. */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-ink: #111111;
+  --color-ink-soft: #404040;
+  --color-muted: #6b6b6b;
+  --color-faint: #6b6b6b;
+  --color-placeholder: #767676;
+  --color-border: #e5e5e5;
+  --color-border-strong: #dadada;
+  --color-bg: #ffffff;
+  --color-bg-sidebar: #f7f7f7;
+  --color-bg-panel: #fafafa;
+  --color-bg-selected: #ebebeb;
+  --color-bg-bubble: #f2f2f2;
+  --color-highlight: #ffd84d54;
+  --color-highlight-border: #e5b800;
+  --color-scrim: #00000059;
+
+  --font-sans: "Inter", sans-serif;
+
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-semibold: 600;
+
+  --shadow-*: initial;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    /* Desktop only (DESIGN.md section 3): below this width the page scrolls sideways. */
+    min-width: 1280px;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+}
