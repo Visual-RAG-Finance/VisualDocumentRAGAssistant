@@ -48,7 +48,7 @@ The backend is written in Python, building on existing Python libraries and pret
 
 - A local user record linked to the company identity provider (identity ID, name, email, role). No passwords are stored by our application.
 - History of conversation, tied to the user's account and kept until the user chooses to delete it.
-- Uploaded PDF files and their document metadata (file name, page count, page numbers, owner, visibility: shared or private). Files are stored on the company's own server, not in the cloud.
+- Uploaded PDF files and their document metadata (file name, page count, page numbers, owner, visibility: shared or private, processing stage and progress). Files are stored on the company's own server, not in the cloud.
 - Extracted text and OCR output, stored with page-level references to support source tracking.
 - Embeddings of text passages (and selected visual content) stored in a vector database for semantic retrieval.
 - Page images or references for visual content used in multimodal interpretation.
@@ -59,8 +59,8 @@ The backend is written in Python, building on existing Python libraries and pret
 
 - Every user must sign in with their company account to use the system.
 - **Employee:** may search the shared company knowledge base and their own private documents, upload private PDF documents, ask questions in natural language, read generated answers, and inspect the cited source pages. An employee sees only their own conversations and their own private documents.
-- **Editor:** everything an employee can do, plus upload, replace, and delete documents in the shared company knowledge base.
-- **Admin:** everything an editor can do, plus see processing status and errors for all documents and manage roles (roles are assigned in the identity provider).
+- **Editor:** everything an employee can do, plus upload and delete documents in the shared company knowledge base. There is no separate replace action in the prototype: to update a shared document, an editor deletes it and uploads the new version, so citations to the old version show as unavailable.
+- **Admin:** everything an editor can do, plus see processing status and errors for all documents, with each document's owner, and manage roles (roles are assigned in the identity provider). For another user's private document, an admin sees this status information only: they cannot open, search, or delete it.
 - Answers can cite both shared documents and the asking user's private documents, never another user's private documents.
 - Any signed-in user may receive the "not covered by your documents" response when the system cannot answer reliably. In that case no answer is generated from the AI model's general knowledge: the system says honestly that the documents the user can access do not cover the question, and lists the closest documents with a short note on what each one covers. The system never fabricates answers or citations.
 - The system performs all processing automatically: text extraction, OCR, indexing, retrieval, visual interpretation, and answer generation.

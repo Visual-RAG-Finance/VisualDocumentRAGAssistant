@@ -132,7 +132,7 @@ sequenceDiagram
 | Role | Can do |
 | :---- | :---- |
 | **employee** | Search shared + own private docs, upload/delete own private docs, chat, view and delete own conversations |
-| **editor** | Employee rights + upload, replace, delete shared documents |
+| **editor** | Employee rights + upload, delete shared documents |
 | **admin** | Editor rights + view processing status/errors for all documents; roles are assigned in Keycloak |
 
 - Our database stores **no passwords**. Keycloak (or the company's real directory behind it) owns accounts, password policy, and MFA.
@@ -146,7 +146,7 @@ sequenceDiagram
 | Table | Key fields |
 | :---- | :---- |
 | `users` | id, idp_subject (Keycloak `sub`, unique), email, display_name, role, last_login_at |
-| `documents` | id, owner_id, **visibility** (`shared` / `private`), filename, storage_path, page_count, **summary** (one paragraph, generated at ingest, used in not-covered responses), status (`uploaded` / `processing` / `ready` / `failed`), error |
+| `documents` | id, owner_id, **visibility** (`shared` / `private`), filename, storage_path, page_count, **summary** (one paragraph, generated at ingest, used in not-covered responses), status (`uploaded` / `processing` / `ready` / `failed`), stage, progress, error |
 | `pages` | id, document_id, page_number, is_scanned, image_path, ocr_confidence |
 | `chunks` | id, document_id, page_number, bbox, kind (`text` / `table` / `figure`), content, embedding `vector(1024)`, tsv `tsvector`, image_path |
 | `conversations` | id, user_id, title, created_at |

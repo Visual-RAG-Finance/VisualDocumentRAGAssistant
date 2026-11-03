@@ -17,6 +17,7 @@ This file tells AI coding assistants (Claude Code, Copilot, Cursor, Codex, etc.)
 | Scope, roles, data kept, deletion rules, milestones | [docs/PLAN.md](docs/PLAN.md) |
 | Tech stack, pipeline, data model, config | [docs/TECH_STACK.md](docs/TECH_STACK.md) |
 | Architecture, models, hardware, LangChain decision | [docs/LOCAL_RAG_ARCHITECTURE.md](docs/LOCAL_RAG_ARCHITECTURE.md) |
+| UI tokens, layout, components, screens, role rules | [docs/DESIGN.md](docs/DESIGN.md) |
 
 If code and docs disagree, point it out. Don't silently pick one.
 
