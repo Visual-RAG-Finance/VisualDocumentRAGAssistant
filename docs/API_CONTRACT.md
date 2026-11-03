@@ -2,6 +2,8 @@
 
 **Status:** Draft. In the current UI-only stage, none of these endpoints exist in the backend: the frontend uses browser placeholders with these shapes (`frontend/src/mocks/`). The frontend and backend owners must agree this contract before the backend is built. Open items are in [§9](#9-open-items).
 
+**Scope:** Prototype 1 answers English questions about annual reports and financial statements, including figure lookup, explanation, comparison, and calculation from cited values. The final system must also answer English questions about Khmer PDFs and Khmer questions about English PDFs, in the question's language. Financial advice and forecasts are out of scope. The existing browser placeholders are UI examples, not Finance acceptance tests.
+
 This is the agreement between the React app and FastAPI. Screens are defined in [DESIGN.md](DESIGN.md), and access rules in [PLAN.md](PLAN.md) and [AGENTS.md](../AGENTS.md). Any change to this contract is made in the same pull request as the code that needs it.
 
 **Proposed, pending team agreement:** collection endpoints are listed in [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md) §5 and are not part of this contract yet.
@@ -201,7 +203,7 @@ If the last message is from the user, that question has no answer, and the UI sh
 ### `POST /api/conversations/{id}/messages`
 
 ```json
-{ "content": "How many days of annual leave do new employees get?" }
+{ "content": "What was total revenue in 2025?" }
 ```
 
 `content` is 1 to 4000 characters. The response is `text/event-stream`.
@@ -215,7 +217,7 @@ Takes no body and returns the same stream. `{id}` is the unanswered user message
 | Event | Data | Meaning |
 | :---- | :---- | :---- |
 | `start` | `{ "user_message_id": "m1" }` | The question is saved |
-| `token` | `{ "text": "New employees" }` | Next piece of answer text |
+| `token` | `{ "text": "Revenue in 2025" }` | Next piece of answer text |
 | `citations` | `{ "citations": Citation[] }` | Citations that passed the check |
 | `not_covered` | `{ "message": "...", "closest_documents": ClosestDocument[] }` | Replace any shown text with the not-covered response |
 | `error` | `{ "code": "model_unavailable", "message": "..." }` | Discard partial text and show Chat - Error |

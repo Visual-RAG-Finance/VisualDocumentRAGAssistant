@@ -21,6 +21,8 @@ This stage builds the interface only, with no backend work. Every API is a place
 
 ## Trying chat with the mock API
 
+These are UI-only demonstration triggers. They do not test the agreed Finance scope of annual reports and financial statements, figure lookup, explanation, comparison, calculations, or bilingual questions.
+
 Mock answers depend on the question:
 
 - Mentions "leave": an answer with citations.

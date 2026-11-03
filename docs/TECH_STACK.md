@@ -1,10 +1,10 @@
 # Group 24 — Finalized Tech Stack (Phase 1: English First)
 
-**Project:** Visual Document RAG Assistant
+**Project:** Finance Visual Document RAG Assistant
 **Status:** Proposed final stack for team sign-off
 **Date:** 30 October 2026
 **Deployment model:** **On-premise, one installation per company.** The system runs on a server inside the company's network and is used by that company's employees through a browser. Company documents, questions, and answers never leave the company.
-**Scope of this phase:** English PDFs (digital and scanned), English questions, English answers. Khmer is planned for a later phase and the stack is chosen so that adding it does **not** require replacing core components or re-indexing everything.
+**Scope of this phase:** English annual reports and financial statements (digital and scanned), English questions, and English answers. Prototype 1 must find figures, explain evidence, compare figures or periods, and calculate from cited values without giving financial advice or forecasts. Prototype 2 adds Khmer. By 31 March 2027, the final system must also answer English questions about Khmer PDFs and Khmer questions about English PDFs in the question's language. The stack is chosen to support that goal without replacing core components; cross-language retrieval and answer quality still need testing.
 
 Architecture, server sizing, local model choices, and the LangChain decision are covered in [LOCAL_RAG_ARCHITECTURE.md](LOCAL_RAG_ARCHITECTURE.md).
 
@@ -43,7 +43,7 @@ Architecture, server sizing, local model choices, and the LangChain decision are
 | Reverse proxy / HTTPS | **Caddy** | Serves the frontend, proxies the API, and provides HTTPS on the company network (internal certificate). |
 | Packaging & deployment | **Docker Compose** (Linux server with NVIDIA Container Toolkit) | One command installs the whole system on a company server. |
 | Testing | **pytest + httpx** (backend), **Vitest** (frontend) | Unit + API tests, including access-control tests (no user can retrieve another user's private document). |
-| Evaluation | **Custom scripts in `evaluation/`** + manually checked question set | Recall@5, answer correctness, citation accuracy, latency (single user and several concurrent users). |
+| Evaluation | **Custom scripts in `evaluation/`** + manually checked Finance question set | Recall@5, answer correctness, citation accuracy, numerical accuracy including calculations, and latency; later test same-language and cross-language questions. |
 | Version control | **Git + GitHub** (issues, branches, pull requests) | As in the guide. |
 
 ---
@@ -219,6 +219,8 @@ Server sizing by company size is in [LOCAL_RAG_ARCHITECTURE.md §4](LOCAL_RAG_AR
 | Keyword search | Postgres `english` FTS cannot split Khmer words (no spaces). Add Khmer word segmentation (e.g. khmer-nltk) or BGE-M3 sparse vectors | Hybrid search is isolated in one retrieval module |
 | LLM / VLM | Test Khmer understanding and answering; swap model if weak | Model name is a config value |
 | Evaluation | Add Khmer-only and cross-language question sets | Evaluation item already records question/evidence language |
+
+Cross-language retrieval must work in both directions: an English question can use a Khmer PDF, and a Khmer question can use an English PDF. Answers use the question's language. Khmer interface translation and support for additional financial PDF types, such as invoices, are still undecided.
 
 ---
 
