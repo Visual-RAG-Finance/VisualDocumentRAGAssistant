@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/services/api";
-import { useMe } from "@/services/queries";
+import { useCollections, useMe } from "@/services/queries";
 import type { Visibility } from "@/types/api";
 
 function isPdf(file: File): boolean {
@@ -54,24 +54,31 @@ export function UploadDialog({
 }) {
   const queryClient = useQueryClient();
   const me = useMe();
+  const collections = useCollections();
   // The UI hides this for clarity. The backend still checks the role on upload.
   const canShare = me.data?.role === "editor" || me.data?.role === "admin";
   const [file, setFile] = useState<File | null>(null);
   const [visibility, setVisibility] = useState<Visibility>("private");
+  const [collectionId, setCollectionId] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
 
   const upload = useMutation({
-    mutationFn: () => api.uploadDocument(file!, visibility),
+    mutationFn: () => api.uploadDocument(file!, visibility, collectionId || null),
     onSuccess: async () => {
       close();
-      await queryClient.invalidateQueries({ queryKey: ["documents"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["documents"] }),
+        queryClient.invalidateQueries({ queryKey: ["collections"] }),
+        queryClient.invalidateQueries({ queryKey: ["collection"] }),
+      ]);
     },
   });
 
   function reset() {
     setFile(null);
     setVisibility("private");
+    setCollectionId("");
     setFileError(null);
     setDragging(false);
     upload.reset();
@@ -171,6 +178,24 @@ export function UploadDialog({
             />
           </div>
         </fieldset>
+
+        {Boolean(collections.data?.items.length) && (
+          <label className="flex flex-col gap-2 text-xs font-semibold text-faint">
+            Add to a collection (optional)
+            <select
+              className="h-9 rounded-lg border border-border-strong bg-white px-2.5 text-[13px] font-normal text-ink"
+              value={collectionId}
+              onChange={(event) => setCollectionId(event.target.value)}
+            >
+              <option value="">None</option>
+              {collections.data?.items.map((collection) => (
+                <option key={collection.id} value={collection.id}>
+                  {collection.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         {error && (
           <p role="alert" className="text-[13px] text-ink">

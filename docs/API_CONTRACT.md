@@ -4,6 +4,8 @@
 
 This is the agreement between the React app and FastAPI. Screens are defined in [DESIGN.md](DESIGN.md), and access rules in [PLAN.md](PLAN.md) and [AGENTS.md](../AGENTS.md). Any change to this contract is made in the same pull request as the code that needs it.
 
+**Proposed, pending team agreement:** collection endpoints are listed in [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md) §5 and are not part of this contract yet.
+
 ## 1. Conventions
 
 - All paths start with `/api`. Request and response bodies are JSON unless stated otherwise.

@@ -33,6 +33,7 @@ The backend is written in Python, building on existing Python libraries and pret
 - A simple web interface for uploading PDFs, asking questions, viewing answers, and inspecting referenced pages.
 - Evaluation using a prepared question set: retrieval performance, answer correctness, citation accuracy, and response time, comparing digital vs. scanned PDFs and selected visual-content cases.
 - Multi-user collaboration features such as shared documents.
+- *Proposed, pending team agreement:* personal document collections that narrow what a chat searches, chosen on the New chat screen. See [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md).
 
 ### Out of scope
 

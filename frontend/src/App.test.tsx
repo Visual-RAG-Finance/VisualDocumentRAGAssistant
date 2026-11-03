@@ -69,7 +69,7 @@ describe("mock sign-in", () => {
     expect(await screen.findByText(/^Editor\s+·/)).toBeInTheDocument();
   });
 
-  it("starts at Chat after signing out from another page", async () => {
+  it("starts at New chat after signing out from another page", async () => {
     signInAs("employee");
     renderAt("/documents");
 

@@ -31,6 +31,8 @@ export function DeleteDocumentDialog({
         queryClient.invalidateQueries({ queryKey: ["documents"] }),
         queryClient.invalidateQueries({ queryKey: ["scope"] }),
         queryClient.invalidateQueries({ queryKey: ["conversation"] }),
+        queryClient.invalidateQueries({ queryKey: ["collections"] }),
+        queryClient.invalidateQueries({ queryKey: ["collection"] }),
       ]);
     },
   });
@@ -48,8 +50,9 @@ export function DeleteDocumentDialog({
       <DialogContent className="gap-3">
         <DialogTitle className="wrap-anywhere">Delete {document?.filename}?</DialogTitle>
         <DialogDescription>
-          The file, its extracted text and page images will be removed. Past answers stay in chat
-          history, but their citations to this document will show as unavailable.
+          The file, its extracted text and page images will be removed, and it will leave every
+          collection. Past answers stay in chat history, but their citations to this document will
+          show as unavailable.
         </DialogDescription>
         {deleteDocument.isError && (
           <p role="alert" className="text-[13px] text-ink">

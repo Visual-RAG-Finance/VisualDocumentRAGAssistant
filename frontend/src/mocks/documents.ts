@@ -4,7 +4,7 @@ import type { Document, DocumentStage, Me, Visibility } from "@/types/api";
 // over time, so the Documents page can show every state without a backend.
 
 /** Owner of sample documents that should belong to whichever demo account is signed in. */
-const SIGNED_IN_USER = "signed-in-user";
+export const SIGNED_IN_USER = "signed-in-user";
 
 const OWNER_NAMES: Record<string, string> = {
   u3: "Vannak Heng",
@@ -145,7 +145,12 @@ export function createDocumentStore(processingMs: number) {
     return { id: document.ownerId, display_name: OWNER_NAMES[document.ownerId] ?? "Unknown" };
   }
 
-  function toDocument(document: StoredDocument, user: Me, includeOwner = false): Document {
+  function toDocument(
+    document: StoredDocument,
+    user: Me,
+    includeOwner = false,
+    collectionIds: string[] = [],
+  ): Document {
     const accessible = canAccess(document, user);
     const manageable = accessible && canManage(document, user);
     return {
@@ -162,6 +167,8 @@ export function createDocumentStore(processingMs: number) {
       can_open: accessible && document.status === "ready",
       can_delete: manageable,
       can_retry: manageable && document.status === "failed",
+      can_add_to_collection: accessible,
+      collection_ids: collectionIds,
     };
   }
 

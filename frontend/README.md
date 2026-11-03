@@ -29,6 +29,15 @@ Mock answers depend on the question:
 - Mentions "fail": the model fails after a partial answer. Try again then gives the not-covered response.
 - Anything else: the not-covered response.
 
+## Trying collections with the placeholder API
+
+Collections are built on placeholders. They are still a proposal until the team agrees ([docs/COLLECTIONS_PLAN.md](../docs/COLLECTIONS_PLAN.md)).
+
+- On New chat, select **HR questions** and ask about "leave" for an answer from the collection.
+- Ask the same collection about "safety" to see the not-covered response and **Search all documents**.
+- Chats appear under their collection in the sidebar.
+- On Documents, use **Add to collection** in a row's menu. Documents are never copied, only linked.
+
 ## Trying documents with the placeholder API
 
 Uploaded files are not stored or read, and they don't change chat answers. Processing is simulated over about 12 seconds.
@@ -46,6 +55,7 @@ Production builds show a "not set up" message instead of the app, because they h
 ## Layout of `src/`
 
 - `auth/`: mock sign-in, session state, and route guards.
+- `lib/`: small shared helpers.
 - `components/`: `ui/` (shadcn/ui) and `layout/` (app shell).
 - `pages/`: one component per screen.
 - `services/`: API client and TanStack Query hooks.

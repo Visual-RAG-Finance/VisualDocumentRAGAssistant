@@ -49,7 +49,9 @@ export function ConversationItem({ conversation }: { conversation: ConversationS
           )
         }
       >
-        <span className="truncate">{title}</span>
+        <span title={title} className="truncate">
+          {title}
+        </span>
       </NavLink>
 
       {/* modal={false} so the menu doesn't block the dialog that opens from it. */}

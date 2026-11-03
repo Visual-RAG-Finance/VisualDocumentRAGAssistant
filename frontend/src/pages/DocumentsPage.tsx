@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { AddToCollectionDialog } from "@/components/documents/AddToCollectionDialog";
 import { DeleteDocumentDialog } from "@/components/documents/DeleteDocumentDialog";
 import { DocumentsTable } from "@/components/documents/DocumentsTable";
 import { UploadDialog } from "@/components/documents/UploadDialog";
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { api, type DocumentFilters } from "@/services/api";
-import { useDocuments, useMe } from "@/services/queries";
+import { useCollections, useDocuments, useMe } from "@/services/queries";
 import type { Document } from "@/types/api";
 
 const SEARCH_DELAY_MS = 250;
@@ -63,7 +64,9 @@ export function DocumentsPage() {
   const [search, setSearch] = useState("");
   const [visibility, setVisibility] = useState<DocumentFilters["visibility"]>("all");
   const [scope, setScope] = useState<DocumentFilters["scope"]>("accessible");
+  const [collectionId, setCollectionId] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [addingToCollection, setAddingToCollection] = useState<Document | null>(null);
   const [deleting, setDeleting] = useState<Document | null>(null);
 
   // Waits for a pause in typing, so each keystroke doesn't call the API.
@@ -72,14 +75,24 @@ export function DocumentsPage() {
     return () => clearTimeout(timer);
   }, [searchText]);
 
-  const documents = useDocuments({ search, visibility, scope });
+  const documents = useDocuments({
+    search,
+    visibility,
+    scope,
+    collectionId: collectionId || undefined,
+  });
+  const collections = useCollections();
+  const collectionNames = new Map(
+    collections.data?.items.map((collection) => [collection.id, collection.name]),
+  );
 
   const retry = useMutation({
     mutationFn: (document: Document) => api.retryDocument(document.id),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["documents"] }),
   });
 
-  const hasFilters = search !== "" || visibility !== "all" || scope !== "accessible";
+  const hasFilters =
+    search !== "" || visibility !== "all" || scope !== "accessible" || collectionId !== "";
   const isEmpty = documents.isSuccess && documents.data.items.length === 0;
 
   function renderBody() {
@@ -103,7 +116,7 @@ export function DocumentsPage() {
     if (isEmpty) {
       return (
         <CenteredMessage>
-          <p className="text-sm text-muted">No documents match your search.</p>
+          <p className="text-sm text-muted">No documents match your search or filters.</p>
         </CenteredMessage>
       );
     }
@@ -112,7 +125,9 @@ export function DocumentsPage() {
         documents={documents.data.items}
         showOwner={scope === "all"}
         retryingId={retry.isPending ? (retry.variables?.id ?? null) : null}
+        collectionNames={collectionNames}
         onRetry={(document) => retry.mutate(document)}
+        onAddToCollection={setAddingToCollection}
         onDelete={setDeleting}
       />
     );
@@ -158,6 +173,21 @@ export function DocumentsPage() {
                 ]}
                 onChange={setVisibility}
               />
+              {Boolean(collections.data?.items.length) && (
+                <select
+                  aria-label="Filter by collection"
+                  className="h-9 max-w-52 rounded-lg border border-border bg-bg-panel px-2.5 text-xs text-ink-soft"
+                  value={collectionId}
+                  onChange={(event) => setCollectionId(event.target.value)}
+                >
+                  <option value="">All collections</option>
+                  {collections.data?.items.map((collection) => (
+                    <option key={collection.id} value={collection.id}>
+                      {collection.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               {isAdmin && (
                 <div className="ml-auto">
                   <Segmented
@@ -184,6 +214,10 @@ export function DocumentsPage() {
 
       <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} />
       <DeleteDocumentDialog document={deleting} onClose={() => setDeleting(null)} />
+      <AddToCollectionDialog
+        document={addingToCollection}
+        onClose={() => setAddingToCollection(null)}
+      />
     </>
   );
 }

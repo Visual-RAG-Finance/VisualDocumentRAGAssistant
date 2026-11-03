@@ -4,6 +4,8 @@ Design decisions for the web interface. The visual prototype lives in FigCraft (
 
 Scope: Phase 1 (English only), **desktop only**, **light theme only**. Prototype quality, not production polish.
 
+**Proposed, pending team agreement:** collection cards on the New chat screen, and sidebar chats grouped by collection in place of Recent. Chat stays home (principle 2). This is built on placeholders, with no prototype frames yet. See [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md).
+
 ## 1. Principles
 
 1. **Clean and minimal.** Neutral black/white/gray, no accent color, thin borders instead of shadows, lots of whitespace.
@@ -116,7 +118,7 @@ These came from checking the prototype against [PLAN.md](PLAN.md). They need fra
 
 | Role | Documents | Chat |
 | :--- | :-------- | :--- |
-| employee | Upload and delete own private documents; Shared option disabled with "Needs the editor role"; delete hidden on shared rows | Own conversations only; can delete them |
+| employee | Upload and delete own private documents; Shared option disabled with "Needs the editor role"; delete disabled with its reason on shared rows | Own conversations only; can delete them |
 | editor | Same, plus upload and delete shared documents; update a shared document by deleting it and uploading the new version | Same |
 | admin | Same as editor, plus the Admin page in the nav and the status, errors, and owner of all documents; another user's private row shows status only, with no open, delete, or retry actions | Same |
 

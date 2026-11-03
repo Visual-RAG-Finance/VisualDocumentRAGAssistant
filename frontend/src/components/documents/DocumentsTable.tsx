@@ -74,19 +74,44 @@ function StatusCell({
   }
 }
 
+function CollectionsCell({
+  document,
+  collectionNames,
+}: {
+  document: Document;
+  collectionNames: Map<string, string>;
+}) {
+  const names = document.collection_ids.flatMap((id) => collectionNames.get(id) ?? []);
+  if (names.length === 0) return <span className="text-muted">—</span>;
+  const others = names.length - 1;
+
+  return (
+    <span title={names.join(", ")} className="flex min-w-0 gap-1">
+      <span className="truncate">{names[0]}</span>
+      {others > 0 && <span className="shrink-0 text-muted">+{others}</span>}
+    </span>
+  );
+}
+
 const ACTIONS_BUTTON_CLASSES =
   "flex size-8 items-center justify-center rounded-md text-base font-semibold";
 
+const LOCKED_DELETE_REASON = "Only editors and admins can delete shared documents";
+
 function RowActions({
   document,
+  onAddToCollection,
   onDelete,
 }: {
   document: Document;
+  onAddToCollection: (document: Document) => void;
   onDelete: (document: Document) => void;
 }) {
   const navigate = useNavigate();
+  // The UI explains this for clarity. The backend also rejects the delete.
+  const deleteLocked = document.visibility === "shared" && !document.can_delete;
 
-  if (document.can_open || document.can_delete) {
+  if (document.can_open || document.can_delete || document.can_add_to_collection) {
     return (
       // modal={false} so the menu doesn't block the dialog that opens from it.
       <DropdownMenu modal={false}>
@@ -102,8 +127,22 @@ function RowActions({
               Open
             </DropdownMenuItem>
           )}
+          {document.can_add_to_collection && (
+            <DropdownMenuItem onSelect={() => onAddToCollection(document)}>
+              Add to collection
+            </DropdownMenuItem>
+          )}
           {document.can_delete && (
             <DropdownMenuItem onSelect={() => onDelete(document)}>Delete</DropdownMenuItem>
+          )}
+          {deleteLocked && (
+            <DropdownMenuItem
+              disabled
+              title={LOCKED_DELETE_REASON}
+              className="text-placeholder data-[disabled]:cursor-not-allowed"
+            >
+              Delete
+            </DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
@@ -112,27 +151,13 @@ function RowActions({
   return null;
 }
 
-/** Explains the locked action on a shared row. The backend also rejects the delete. */
-function LockedActions({ document }: { document: Document }) {
-  const reason = "Only editors and admins can delete shared documents";
-  return (
-    <button
-      type="button"
-      aria-disabled="true"
-      aria-label={`Actions for ${document.filename}: ${reason}`}
-      title={reason}
-      className={`${ACTIONS_BUTTON_CLASSES} cursor-not-allowed text-placeholder`}
-    >
-      ⋯
-    </button>
-  );
-}
-
 interface DocumentsTableProps {
   documents: Document[];
   showOwner: boolean;
   retryingId: string | null;
+  collectionNames: Map<string, string>;
   onRetry: (document: Document) => void;
+  onAddToCollection: (document: Document) => void;
   onDelete: (document: Document) => void;
 }
 
@@ -140,7 +165,9 @@ export function DocumentsTable({
   documents,
   showOwner,
   retryingId,
+  collectionNames,
   onRetry,
+  onAddToCollection,
   onDelete,
 }: DocumentsTableProps) {
   const headerClasses = "pr-4 pb-3 text-left text-xs font-semibold text-faint";
@@ -152,9 +179,10 @@ export function DocumentsTable({
         <tr className="border-b border-border">
           <th className={headerClasses}>Name</th>
           {showOwner && <th className={`${headerClasses} w-[150px]`}>Owner</th>}
-          <th className={`${headerClasses} w-[110px]`}>Visibility</th>
+          <th className={`${headerClasses} w-[170px]`}>Collections</th>
+          <th className={`${headerClasses} w-[90px]`}>Visibility</th>
           <th className={`${headerClasses} w-[230px]`}>Status</th>
-          <th className={`${headerClasses} w-[76px]`}>Pages</th>
+          <th className={`${headerClasses} w-[64px]`}>Pages</th>
           <th className={`${headerClasses} w-[126px]`}>Uploaded</th>
           <th className="w-8 pb-3">
             <span className="sr-only">Actions</span>
@@ -187,6 +215,9 @@ export function DocumentsTable({
                 <span className="block truncate">{document.owner?.display_name ?? "—"}</span>
               </td>
             )}
+            <td className={cellClasses}>
+              <CollectionsCell document={document} collectionNames={collectionNames} />
+            </td>
             <td className={cellClasses}>{VISIBILITY_NAMES[document.visibility]}</td>
             <td className={`${cellClasses} overflow-hidden`}>
               <StatusCell
@@ -198,11 +229,11 @@ export function DocumentsTable({
             <td className={cellClasses}>{document.page_count ?? "—"}</td>
             <td className={cellClasses}>{formatDay(document.uploaded_at)}</td>
             <td>
-              {document.visibility === "shared" && !document.can_delete ? (
-                <LockedActions document={document} />
-              ) : (
-                <RowActions document={document} onDelete={onDelete} />
-              )}
+              <RowActions
+                document={document}
+                onAddToCollection={onAddToCollection}
+                onDelete={onDelete}
+              />
             </td>
           </tr>
         ))}

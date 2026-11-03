@@ -153,6 +153,8 @@ sequenceDiagram
 | `messages` | id, conversation_id, role, content, evidence_status (`grounded` / `not_covered`) |
 | `citations` | id, message_id, chunk_id (nullable), document_name, page_number |
 
+*Proposed, pending team agreement:* `collections` and `collection_documents` tables, and `conversations.collection_id`. See [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md) §6.
+
 Retrieval access rule (always part of the search query):
 
 ```sql

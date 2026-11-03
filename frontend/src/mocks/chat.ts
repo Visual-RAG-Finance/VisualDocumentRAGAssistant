@@ -23,7 +23,18 @@ const CLOSEST_DOCUMENTS: ClosestDocument[] = [
     summary: "Scanned supplier invoices and payment records.",
     visibility: "private",
   },
+  {
+    id: "d3",
+    filename: "Q3_Safety_Audit.pdf",
+    summary: "Workplace incidents and safety findings for the third quarter.",
+    visibility: "shared",
+  },
 ];
+
+const MAX_CLOSEST_DOCUMENTS = 3;
+
+const NOT_COVERED_IN_COLLECTION_MESSAGE =
+  "I couldn't find an answer in this collection. These are its closest documents, in case one of them helps.";
 
 const HR_CITATION: Citation = {
   position: 1,
@@ -131,10 +142,17 @@ function notCoveredMessage(id: string, created_at: string): Message {
     content: NOT_COVERED_MESSAGE,
     evidence_status: "not_covered",
     citations: [],
-    closest_documents: CLOSEST_DOCUMENTS,
+    closest_documents: CLOSEST_DOCUMENTS.slice(0, MAX_CLOSEST_DOCUMENTS),
     created_at,
   };
 }
+
+/** Which sample collection each sample chat searches. The rest search all documents. */
+const SAMPLE_CHAT_COLLECTIONS: Record<string, string> = {
+  c1: "col1",
+  c5: "col1",
+  c2: "col2",
+};
 
 export function createSampleConversations(): Conversation[] {
   const leaveQuestion = "How many days of annual leave do new employees get?";
@@ -199,7 +217,10 @@ export function createSampleConversations(): Conversation[] {
         groundedMessage("m11", INVOICE_ANSWER, [SCANNED_CITATION], "2026-10-15T09:30:00Z"),
       ],
     },
-  ];
+  ].map((conversation) => ({
+    ...conversation,
+    collection_id: SAMPLE_CHAT_COLLECTIONS[conversation.id] ?? null,
+  }));
 }
 
 /** Past answers stay, but citations to a deleted document stop working (docs/PLAN.md). */
@@ -269,12 +290,18 @@ export function* answerEvents(
     return;
   }
 
-  // New questions can't retrieve from a deleted document, so its citations are left out.
+  // Only documents in scope can be cited: not deleted ones, and not ones outside the collection.
   const citedAvailable = (citations: Citation[]) =>
     citations
       .filter((citation) => citation.document_id && isDocumentAvailable(citation.document_id))
       .map((citation, index) => ({ ...citation, position: index + 1 }));
-  const closest = CLOSEST_DOCUMENTS.filter((document) => isDocumentAvailable(document.id));
+  const closest = CLOSEST_DOCUMENTS.filter((document) => isDocumentAvailable(document.id)).slice(
+    0,
+    MAX_CLOSEST_DOCUMENTS,
+  );
+  const notCoveredText = conversation.collection_id
+    ? NOT_COVERED_IN_COLLECTION_MESSAGE
+    : NOT_COVERED_MESSAGE;
 
   let message: Message;
   const matchedAnswer = lower.includes("leave")
@@ -302,9 +329,13 @@ export function* answerEvents(
   } else {
     yield {
       event: "not_covered",
-      data: { message: NOT_COVERED_MESSAGE, closest_documents: closest },
+      data: { message: notCoveredText, closest_documents: closest },
     };
-    message = { ...notCoveredMessage(`m${nextMessageId++}`, now), closest_documents: closest };
+    message = {
+      ...notCoveredMessage(`m${nextMessageId++}`, now),
+      content: notCoveredText,
+      closest_documents: closest,
+    };
   }
 
   conversation.messages.push(message);

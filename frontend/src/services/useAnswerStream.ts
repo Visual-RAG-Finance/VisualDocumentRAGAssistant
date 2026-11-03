@@ -37,6 +37,7 @@ export function useAnswerStream(viewedConversationId: string | undefined) {
         return {
           id: conversationId,
           title: current?.title ?? null,
+          collection_id: current?.collection_id ?? null,
           updated_at: message.created_at,
           messages: [...others, message],
         };

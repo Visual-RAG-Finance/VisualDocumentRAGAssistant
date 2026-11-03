@@ -42,7 +42,7 @@ describe("Sidebar", () => {
     useHandlers(http.get("/api/conversations", () => HttpResponse.json({ items: [], total: 0 })));
     renderApp(<Sidebar />);
 
-    expect(await screen.findByText("No conversations yet.")).toBeInTheDocument();
+    expect(await screen.findAllByText("No chats yet")).toHaveLength(3);
   });
 
   it("shows an error when conversations can't load", async () => {

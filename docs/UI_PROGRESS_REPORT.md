@@ -1,71 +1,87 @@
 # UI Progress Report
 
 **Date:** 3 November 2026
-**Scope:** Planning the web interface and building its first three steps.
+**Scope:** The web interface, built as a UI-only stage on placeholder APIs.
+**Latest code commit:** `77de29b`
 
 ## Summary
 
-The frontend now runs against a mock API. A user can sign in with a mock account, ask a question, watch the answer stream in, and see citation chips, not-covered responses, and error states.
+All planned UI steps are built. In development, a user can sign in with a mock account, ask questions, watch answers stream in, open cited pages, manage documents, and view the admin users list.
 
-There is no real backend or Keycloak connection yet. Chips are not clickable until Step 4, and only the first documentation commit (`479a216`) is in Git. Everything else in this report is uncommitted.
+**This stage is UI only.** There is no backend, database, Keycloak, or model behind the screens. Every API is a placeholder in the browser, and the backend has not changed since project setup. So this shows how the product will look and behave, not that document processing or answering works.
+
+The UI is built but not signed off. It has not been compared with the rendered prototype frames, and the team review has not happened.
 
 ## Build progress
 
 | Step | Work | Status |
 | :--- | :--- | :----- |
-| 0 | API contract and documentation updates | Draft done, needs team agreement |
+| 0 | API contract and documentation updates | Draft done; backend owner reviews it when backend work starts |
 | 1 | Foundation: scaffold, tokens, routes, app shell, mock API | Done |
 | 2 | Sign-in and roles | Done as **mock only** |
-| 3 | Chat: streaming, citation chips, composer | Done |
-| 4 | Source panel and document viewer | Not started |
-| 5 | Documents page | Not started |
-| 6 | Remaining honest states | Partly done in Step 3 |
-| 7 | Admin users list and remaining tests | Partly done: admin access check and role tests exist |
+| 3 | Chat: streaming, citation chips, composer | Done on placeholders |
+| 4 | Source panel and document viewer | Done on placeholders |
+| 5 | Documents page | Done on placeholders |
+| 6 | Check of every state in [DESIGN.md](DESIGN.md) §5 | Done; 3 gaps found and fixed |
+| 7 | Admin users list and tests | Done on placeholders |
 
-## What was done
+Collections, added after these steps, are built on placeholders as a proposal. They have no prototype frames and no team agreement yet. See [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md).
 
-### Planning and documentation
+## What was built
 
-- Reviewed the FigCraft prototype's design notes and file data, the project documents, and the backend, then wrote the UI build plan.
-- Created [DESIGN.md](DESIGN.md) from the prototype's design file as the written UI source of truth.
-- Created [API_CONTRACT.md](API_CONTRACT.md), a draft of the REST and streaming API between the frontend and backend.
-- Added both documents to the source-of-truth table in [AGENTS.md](../AGENTS.md).
+### Chat
 
-These gaps between the prototype and [PLAN.md](PLAN.md) were resolved:
+- Composer: Enter sends, Shift+Enter adds a line, and a question that can't be sent returns to the input.
+- Answers stream word by word and show citation chips.
+- Not-covered response with the closest documents.
+- Assistant unavailable state with Try again, without creating a duplicate question.
+- Removed citations for deleted documents.
+- Delete conversation, with a menu and confirm dialog.
 
-| Gap | Resolution | Files |
-| :-- | :--------- | :---- |
-| No way to delete a conversation | Added a menu and confirm dialog | `DESIGN.md`, frontend |
-| No replace action for shared documents | Removed the right; editors delete and re-upload | `PLAN.md`, `DESIGN.md`, `TECH_STACK.md` |
-| Admins could not see all documents' status | Admins see status, errors, and owner for all documents. For other users' private documents, they cannot open, search, or delete them | `PLAN.md`, `DESIGN.md` |
-| Processing progress had nowhere to be stored | Added processing stage and progress to the document data | `PLAN.md`, `TECH_STACK.md`, `DESIGN.md` |
-| Page images or react-pdf | Recorded as an open team decision | `DESIGN.md`, `API_CONTRACT.md` |
+### Source panel and document viewer
 
-### Step 1: Foundation
+- Clicking a chip opens the cited page with the source area highlighted. The open source is kept in the URL.
+- Figure, table, and scanned page labels.
+- The panel closes with the × button or Esc.
+- The viewer has thumbnails, previous and next buttons, and the highlight on the cited page.
 
-- Set up React, strict TypeScript, Vite, Tailwind CSS, and the shadcn/ui configuration in `frontend/`.
-- Added the design tokens and removed Tailwind's default colors and shadows, so screens can only use approved values.
-- Bundled the Inter font locally. The browser check found no requests outside localhost.
-- Built the routes, app shell, sidebar, and new chat greeting.
-- Added a mock API with MSW, a development-only tool, using the prototype's sample data.
+### Documents
 
-### Step 2: Mock sign-in and roles
+- Search, plus All, Shared, and Private filters.
+- Upload by dragging or browsing, with Private as the default.
+- Simulated processing with stage and progress, updated every 3 seconds.
+- Failed state with the error and Retry.
+- Row menu, and a delete warning about citations.
+- Employees see shared rows locked. Editors and admins can delete shared documents.
+- Admins can switch to All documents, with an Owner column.
 
-The project owner decided that login and sign-up stay mock only for now, so no Keycloak realm was created.
+### Admin, sign-in, and access
 
-- Added sign-in and sign-up screens, with demo accounts for employee, editor, admin, and no role.
-- Added the Session expired, No access, and Admin access required screens, plus role-aware navigation.
-- Passwords are never checked or saved.
-- Cached data is cleared when the user changes, so one user's data can't appear for the next.
-- Production builds show "Sign-in is not set up in this build" instead of the app, so a fake login can't be deployed by accident.
+- Read-only users list with a note that roles are managed in Keycloak.
+- Mock sign-in and sign-up, with demo accounts for employee, editor, admin, and no role. Passwords are never checked or saved.
+- Session expired, No access, and Admin access required screens.
+- Cached data is cleared when the user changes.
 
-### Step 3: Chat
+### Foundation
 
-- Added a composer: Enter sends, Shift+Enter adds a line, and a question that can't be sent returns to the input.
-- Added word-by-word streaming using `fetch`, because `EventSource` can't send a POST request or a Bearer token.
-- Added citation chips, including figure, table, scanned, and removed citations.
-- Added the not-covered response with closest documents, plus the assistant unavailable state with Try again.
-- Added delete conversation.
+- React, strict TypeScript, Vite, Tailwind CSS, and the shadcn/ui setup.
+- Design tokens from [DESIGN.md](DESIGN.md), with Tailwind's default colors and shadows removed.
+- Inter is bundled locally. Browser checks found no requests outside localhost.
+
+## How the UI-only stage is enforced
+
+- There is no proxy to a backend, and the setting that allowed real API calls was removed.
+- Placeholders in `frontend/src/mocks/` answer all `/api` calls. An API without a placeholder returns `501` inside the browser.
+- `backend/`, `deploy/`, `docker-compose.yml`, and the root `.env.example` have no changes since project setup.
+- Production builds show "Sign-in is not set up in this build" instead of the app, so a fake sign-in can't be deployed by accident.
+
+Placeholders follow the shapes in [API_CONTRACT.md](API_CONTRACT.md), so the real backend can replace them later without changing the screens.
+
+## Documentation changes
+
+- Created [DESIGN.md](DESIGN.md) as the written UI source of truth, and [API_CONTRACT.md](API_CONTRACT.md) as the draft API.
+- Updated [PLAN.md](PLAN.md) and [TECH_STACK.md](TECH_STACK.md): replacing a shared document is now delete and re-upload, admins see the status of all documents, and documents keep a processing stage and progress.
+- Added delete conversation and the admin view to the design.
 
 ## Testing
 
@@ -73,22 +89,42 @@ The project owner decided that login and sign-up stay mock only for now, so no K
 | :---- | :----- |
 | Type check (`tsc`) | Pass |
 | Production build | Pass |
-| Vitest tests | 40 of 40 pass |
-| Browser: streaming, chips, removed citation, not-covered, fail then retry, mock sign-in and sign-up, session expired | Worked |
+| Vitest tests | 99 of 99 pass, in 8 files |
+| Browser console during the checks | No errors after fixes |
+| Outside network requests | None found |
 
-Not checked in the browser because the browser pane stopped responding to clicks, so these are covered by tests only:
+### Checked in the browser at 1440×900
 
-- The delete conversation menu and dialog.
+- Sign in, sign up, sign-out, and session expired.
+- No access and Admin access required.
+- Streaming answers, chips, not-covered, and fail then retry.
+- Scanned and figure source panels, and the document viewer.
+- Documents list, upload through to Ready, the admin view, the row menu, and the delete warning.
+- A deleted document's citation showing as removed.
+- Admin users list.
+
+### Covered by automated tests only
+
+- Delete conversation menu and dialog.
 - Pressing Enter to send.
-- The No access screen.
-- An employee being blocked from the Admin page.
+- Closing the source panel with × or Esc.
+- Search and filters on the Documents page.
+- Retry on a failed document.
+- Empty and error states.
 
-The new screens have also not been compared with the rendered prototype frames, because the FigCraft connection failed. Layout values came from the prototype's file data, and only some screens were visually checked in screenshots.
+### Not checked
+
+- **Comparison with the prototype:** the FigCraft connection failed. Layout values came from the prototype's file data, and screens were only checked in screenshots.
+- **Keyboard use and focus rings:** not checked by hand, so [DESIGN.md](DESIGN.md) §8 is not fully confirmed.
+- **Real integration:** nothing has run against a real backend, Keycloak, or model.
 
 ### Bugs found and fixed
 
-- Deleting the open conversation did not return to New chat, because the sidebar could not see which conversation was open.
-- A page load overlapping a new question could add the same message twice. The mock also saved answers too early. Both are fixed, and a test covers the overlap.
+- Deleting the open conversation didn't return to New chat.
+- A page load overlapping a new question could add the same message twice.
+- A failed thumbnail put a button inside another button.
+- The document viewer had no Try again after a load error.
+- A conversation that doesn't exist still showed the question box.
 
 ## Dependencies added
 
@@ -98,37 +134,53 @@ The new screens have also not been compared with the rendered prototype frames, 
 | `class-variance-authority`, `clsx`, `tailwind-merge` | Standard shadcn/ui helpers for component styling |
 | `@radix-ui/react-dialog`, `@radix-ui/react-dropdown-menu` | What shadcn/ui uses for dialogs and menus |
 | `@fontsource/inter` | Bundles the font locally, as [DESIGN.md](DESIGN.md) requires |
-| `msw` (development only) | Mock API, including streaming, without changing components later |
+| `msw` (development only) | Placeholder APIs, including streaming |
 | Vitest, Testing Library, jsdom (development only) | Frontend tests |
 
 ## Team decisions needed
 
-1. **Sign-up:** [PLAN.md](PLAN.md) says there is no public self sign-up. The mock sign-up is recorded as a development stand-in. Real sign-up in the final product would require changing the plan.
-2. **Page viewer:** use page images only and drop react-pdf (recommended).
-3. **Admin users list:** read from the local `users` table rather than Keycloak (recommended).
-4. **Answers blocked after streaming starts:** let the not-covered response replace text already shown (recommended), or hold the whole answer until it has been checked.
-5. **Upload limit:** choose a value for `MAX_UPLOAD_MB`.
-6. **Mock tool:** confirm MSW as a development-only dependency (recommended, already in use).
-7. **API contract additions:** approve the new database fields and config values listed in [API_CONTRACT.md](API_CONTRACT.md) §9.
-8. **Prototype and design differences:** the frontend follows [DESIGN.md](DESIGN.md) where the "Recent" label and header line differ from the prototype. Confirm or change this.
-9. **Linting:** ESLint is not set up because it is not in [TECH_STACK.md](TECH_STACK.md). Decide whether to add it.
+### For the UI now
+
+1. **Admin view of private files:** admins can see other users' private file names, owners, and errors. File names can be sensitive. Confirm this, or mask the names.
+2. **Page viewer:** the UI uses page images, as recommended. If the team chooses react-pdf instead, the viewer and page image component need rework.
+3. **Prototype and design differences:** the frontend follows [DESIGN.md](DESIGN.md) where the "Recent" label and header line differ from the prototype. Confirm or change this.
+4. **Locked shared rows:** following the prototype, employees can't use the `⋯` menu on shared rows, but can still open those documents by clicking the name. Confirm this.
+5. **Demo build:** decide whether demos can use `npm run dev`, or whether a separate demo build is needed.
+6. **Linting:** ESLint is not set up because it is not in [TECH_STACK.md](TECH_STACK.md). Decide whether to add it.
+
+### For when backend work starts
+
+7. **Sign-up:** [PLAN.md](PLAN.md) says there is no public self sign-up, so the mock sign-up is only a development stand-in. Real sign-up would require changing the plan.
+8. **Admin users list source:** read from the local `users` table rather than Keycloak (recommended).
+9. **Answers blocked after streaming starts:** let the not-covered response replace text already shown (recommended), or hold the whole answer until it has been checked.
+10. **Upload limit:** choose a value for `MAX_UPLOAD_MB`. The placeholder uses 50 MB.
+11. **API contract additions:** approve the database fields and config values in [API_CONTRACT.md](API_CONTRACT.md) §9.
 
 ## Known limitations
 
-- **Mock data:** every mock user sees the same documents and conversations, so this does not demonstrate private document separation. That must be enforced and tested in the backend.
-- **Mock persistence:** new and deleted conversations reset when the page reloads.
-- **Running the app:** until real sign-in is connected, the app only runs with `npm run dev`, including for demos.
-- **Leaving a chat mid-answer:** this stops the answer. The question stays saved and shows Try again, and the real backend must handle that disconnect the same way.
-- **Answer formatting:** answers show as plain text, so any Markdown from the real model would appear as raw characters.
-- **Prototype:** the conversation menu, delete conversation confirm, and admin all-documents view have no frames yet. The team review in the prototype's `REVIEW.md` has also not happened.
+These come from the placeholder stage:
+
+- Uploaded files are not stored or read, and don't change chat answers. Every uploaded file shows the same 12 sample pages.
+- Chat answers are canned responses chosen by words in the question.
+- Conversations, uploads, and deletes reset when the page reloads. Signed-up accounts stay in that browser.
+- Sample conversations are the same for every mock user, so this doesn't demonstrate private conversations. Access rules must be enforced and tested in the backend.
+- The Open Keycloak link goes to an address where nothing is running yet.
+- The app only runs with `npm run dev`.
+
+These are behaviors to revisit:
+
+- Leaving a chat mid-answer stops the answer. The question stays saved and shows Try again, and the real backend must handle that disconnect the same way.
+- Answers show as plain text, so any Markdown from a real model would appear as raw characters.
+- The highlight is not part of the URL, so a copied viewer link opens the right page without it.
 
 ## Next steps
 
-1. Commit the current work.
-2. Build Step 4: clickable chips, the source panel, and the document viewer.
-3. Build Step 5: the Documents page.
-4. Agree the API contract with the backend owner, so real endpoints can replace the mocks.
-5. Connect Keycloak and replace the mock sign-in before any production build.
+1. Reconnect FigCraft or export the frames as PNGs, and compare each screen with the prototype.
+2. Check keyboard use and focus rings by hand.
+3. Add the missing prototype frames: the conversation menu, delete conversation confirm, and admin all-documents view.
+4. Run the team review in the prototype's `REVIEW.md`, and settle the UI decisions above.
+5. Decide whether to keep document collections and the grouped sidebar in [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md), which is built ahead of team agreement.
+6. Agree [API_CONTRACT.md](API_CONTRACT.md) with the backend owner before backend work starts.
 
 ## How to run it
 
@@ -139,4 +191,4 @@ npm run dev
 npm run test
 ```
 
-The frontend [README](../frontend/README.md) lists the questions that trigger each mock answer.
+The frontend [README](../frontend/README.md) lists the questions and file names that trigger each placeholder state.

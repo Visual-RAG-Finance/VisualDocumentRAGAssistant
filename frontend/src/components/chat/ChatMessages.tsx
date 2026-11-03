@@ -40,14 +40,21 @@ const VISIBILITY_NAMES = { shared: "Shared", private: "Private" } as const;
 export function NotCoveredAnswer({
   message,
   closestDocuments,
+  onSearchAll,
+  searchAllDisabled = false,
 }: {
   message: string;
   closestDocuments: ClosestDocument[];
+  /** Given only in a collection, where the wider search could still find an answer. */
+  onSearchAll?: () => void;
+  searchAllDisabled?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-bg-panel p-5">
-        <h2 className="text-[15px] font-semibold text-ink">Your documents don't cover this</h2>
+        <h2 className="text-[15px] font-semibold text-ink">
+          {onSearchAll ? "This collection doesn't cover this" : "Your documents don't cover this"}
+        </h2>
         <p className="text-sm leading-[22px] text-muted">{message}</p>
       </div>
       {closestDocuments.length > 0 && (
@@ -72,6 +79,18 @@ export function NotCoveredAnswer({
             ))}
           </ul>
         </>
+      )}
+      {onSearchAll && (
+        <div>
+          <Button
+            variant="secondary"
+            className="px-4 font-semibold"
+            disabled={searchAllDisabled}
+            onClick={onSearchAll}
+          >
+            Search all documents
+          </Button>
+        </div>
       )}
     </div>
   );

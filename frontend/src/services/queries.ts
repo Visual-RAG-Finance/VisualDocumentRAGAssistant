@@ -36,6 +36,18 @@ export function useConversations() {
   return useQuery({ queryKey: ["conversations"], queryFn: api.getConversations });
 }
 
+export function useCollections() {
+  return useQuery({ queryKey: ["collections"], queryFn: api.getCollections });
+}
+
+export function useCollection(id: string | null) {
+  return useQuery({
+    queryKey: ["collection", id],
+    queryFn: () => api.getCollection(id!),
+    enabled: id !== null,
+  });
+}
+
 export function useConversation(id: string | undefined) {
   return useQuery({
     queryKey: ["conversation", id],

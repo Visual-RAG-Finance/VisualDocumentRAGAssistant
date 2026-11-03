@@ -4,6 +4,7 @@ import { http, HttpResponse, type RequestHandler } from "msw";
 import { describe, expect, it } from "vitest";
 
 import { App } from "@/App";
+import { api } from "@/services/api";
 import { renderApp, setupMockApi, signInAs } from "@/test/utils";
 import type { Role } from "@/types/api";
 
@@ -38,6 +39,8 @@ const processingDocuments = () =>
         can_open: false,
         can_delete: true,
         can_retry: false,
+        can_add_to_collection: true,
+        collection_ids: [],
       },
     ],
     total: 1,
@@ -109,7 +112,7 @@ describe("documents list", () => {
 
     await userEvent.type(screen.getByLabelText("Search documents"), "nothing-matches");
 
-    expect(await screen.findByText("No documents match your search.")).toBeInTheDocument();
+    expect(await screen.findByText("No documents match your search or filters.")).toBeInTheDocument();
     expect(screen.getByLabelText("Search documents")).toBeInTheDocument();
   });
 
@@ -270,18 +273,19 @@ describe("failed documents", () => {
 });
 
 describe("role rules on rows", () => {
-  it("locks the shared rows for an employee, with the reason", async () => {
+  it("lets an employee collect a shared document, but not delete it", async () => {
     renderDocuments("employee");
 
-    const locked = await screen.findByRole("button", { name: /Actions for HR_Policy_2026\.pdf/ });
+    await openRowMenu("HR_Policy_2026.pdf");
 
-    expect(locked).toHaveAttribute("aria-disabled", "true");
-    expect(locked).toHaveAttribute(
-      "title",
-      "Only editors and admins can delete shared documents",
-    );
-    await userEvent.click(locked);
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "Open" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Add to collection" })).toBeInTheDocument();
+    const del = screen.getByRole("menuitem", { name: "Delete" });
+    expect(del).toHaveAttribute("aria-disabled", "true");
+    expect(del).toHaveAttribute("title", "Only editors and admins can delete shared documents");
+
+    await userEvent.click(del);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("lets an employee open and delete their own private document", async () => {
@@ -301,12 +305,13 @@ describe("role rules on rows", () => {
     expect(await screen.findByRole("menuitem", { name: "Delete" })).toBeInTheDocument();
   });
 
-  it("offers only Delete while a document is processing", async () => {
+  it("doesn't offer Open while a document is processing", async () => {
     renderDocuments("employee", http.get("/api/documents", processingDocuments));
 
     await openRowMenu("Scan.pdf");
 
     expect(await screen.findByRole("menuitem", { name: "Delete" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Add to collection" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Open" })).not.toBeInTheDocument();
   });
 });
@@ -358,12 +363,135 @@ describe("deleting a document", () => {
   });
 });
 
+describe("documents and collections", () => {
+  it("shows a document's collections, including when there are several", async () => {
+    renderDocuments("employee");
+
+    const hr = within(await row("HR_Policy_2026.pdf"));
+    expect(await hr.findByText("HR questions")).toBeInTheDocument();
+    expect(within(await row("My_Contract_Draft.pdf")).getByText("—")).toBeInTheDocument();
+
+    await openRowMenu("HR_Policy_2026.pdf");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Add to collection" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(await dialog.findByRole("checkbox", { name: "Safety audits" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+
+    expect(await hr.findByText("+1")).toBeInTheDocument();
+    expect(hr.getByTitle("HR questions, Safety audits")).toBeInTheDocument();
+  });
+
+  it("filters by collection", async () => {
+    renderDocuments("employee");
+    await row("My_Contract_Draft.pdf");
+
+    await userEvent.selectOptions(
+      await screen.findByLabelText("Filter by collection"),
+      "Safety audits",
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("cell", { name: "My_Contract_Draft.pdf" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("cell", { name: "Q3_Safety_Audit.pdf" })).toBeInTheDocument();
+  });
+
+  it("adds to a collection without copying the document", async () => {
+    renderDocuments("employee");
+    await openRowMenu("My_Contract_Draft.pdf");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Add to collection" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/doesn't copy or change the document/)).toBeInTheDocument();
+
+    await userEvent.click(await dialog.findByRole("checkbox", { name: "HR questions" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+
+    expect(
+      await within(await row("My_Contract_Draft.pdf")).findByText("HR questions"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("cell", { name: "My_Contract_Draft.pdf" })).toHaveLength(1);
+  });
+
+  it("removes from a collection, keeping the document", async () => {
+    renderDocuments("employee");
+    await openRowMenu("Q3_Safety_Audit.pdf");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Add to collection" }));
+    const dialog = within(await screen.findByRole("dialog"));
+
+    await userEvent.click(await dialog.findByRole("checkbox", { name: "Safety audits", checked: true }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const safety = within(await row("Q3_Safety_Audit.pdf"));
+    expect(await safety.findByText("—")).toBeInTheDocument();
+  });
+
+  it("can add an upload to a collection", async () => {
+    renderDocuments("employee");
+    const dialog = within(await openUploadDialog());
+
+    await userEvent.upload(dialog.getByLabelText("Choose a PDF"), pdf("Leave_Notes.pdf"));
+    await userEvent.selectOptions(
+      await dialog.findByLabelText("Add to a collection (optional)"),
+      "HR questions",
+    );
+    await userEvent.click(dialog.getByRole("button", { name: "Upload" }));
+
+    expect(await within(await row("Leave_Notes.pdf")).findByText("HR questions")).toBeVisible();
+  });
+
+  it("warns that deleting removes a document from every collection", async () => {
+    renderDocuments("editor");
+
+    await openRowMenu("HR_Policy_2026.pdf");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+
+    expect(await screen.findByRole("dialog")).toHaveTextContent("leave every collection");
+  });
+
+  it("doesn't reveal another user's collections, or offer theirs to an admin", async () => {
+    renderDocuments("admin");
+    await row("HR_Policy_2026.pdf");
+
+    await userEvent.click(
+      within(screen.getByRole("group", { name: "Whose documents" })).getByRole("button", {
+        name: "All documents",
+      }),
+    );
+
+    const other = within(await row("Maly_Expense_Claims.pdf"));
+    expect(other.queryByText("Maly's claims")).not.toBeInTheDocument();
+    expect(other.getByText("—")).toBeInTheDocument();
+    expect(other.queryByRole("button", { name: /Actions for/ })).not.toBeInTheDocument();
+  });
+
+  it("can't link a document to another user's collection", async () => {
+    signInAs("employee");
+    useHandlers();
+
+    await expect(api.setDocumentCollections("d1", ["col3"])).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("explains how to get collections when there are none", async () => {
+    renderDocuments(
+      "employee",
+      http.get("/api/collections", () => HttpResponse.json({ items: [], total: 0 })),
+    );
+
+    await openRowMenu("HR_Policy_2026.pdf");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Add to collection" }));
+
+    expect(await screen.findByText(/You don't have any collections yet/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+});
+
 describe("admin all-documents view", () => {
   it("is only offered to admins", async () => {
     renderDocuments("editor");
     await row("HR_Policy_2026.pdf");
 
-    expect(screen.queryByRole("button", { name: "All documents" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Whose documents" })).not.toBeInTheDocument();
     expect(screen.queryByText("Maly_Expense_Claims.pdf")).not.toBeInTheDocument();
   });
 
@@ -372,7 +500,11 @@ describe("admin all-documents view", () => {
     await row("HR_Policy_2026.pdf");
     expect(screen.queryByText("Maly_Expense_Claims.pdf")).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "All documents" }));
+    await userEvent.click(
+      within(screen.getByRole("group", { name: "Whose documents" })).getByRole("button", {
+        name: "All documents",
+      }),
+    );
 
     const other = within(await row("Maly_Expense_Claims.pdf"));
     expect(screen.getByRole("columnheader", { name: "Owner" })).toBeInTheDocument();
@@ -388,7 +520,11 @@ describe("admin all-documents view", () => {
     renderDocuments("admin");
     await row("HR_Policy_2026.pdf");
 
-    await userEvent.click(screen.getByRole("button", { name: "All documents" }));
+    await userEvent.click(
+      within(screen.getByRole("group", { name: "Whose documents" })).getByRole("button", {
+        name: "All documents",
+      }),
+    );
 
     const failed = within(await row("Maly_Visa_Scan.pdf"));
     expect(failed.getByText("OCR couldn't read this file. Try again.")).toBeInTheDocument();

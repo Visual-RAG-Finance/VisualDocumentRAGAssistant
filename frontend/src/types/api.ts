@@ -42,6 +42,9 @@ export interface Document {
   can_open: boolean;
   can_delete: boolean;
   can_retry: boolean;
+  can_add_to_collection: boolean;
+  /** This user's collections that link to the document. Other users' collections never appear. */
+  collection_ids: string[];
 }
 
 export interface BoundingBox {
@@ -81,9 +84,22 @@ export interface Message {
   created_at: string;
 }
 
+export interface Collection {
+  id: string;
+  name: string;
+  document_ids: string[];
+  /** Names of the documents the user can still access, for previews. */
+  document_names: string[];
+  document_count: number;
+  ready_document_count: number;
+  updated_at: string;
+}
+
 export interface ConversationSummary {
   id: string;
   title: string | null;
+  /** The collection this conversation searches, or null for all documents. */
+  collection_id: string | null;
   updated_at: string;
 }
 
