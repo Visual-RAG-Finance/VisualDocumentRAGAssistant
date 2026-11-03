@@ -110,7 +110,7 @@ Until Keycloak is connected, the frontend uses mock sign-in and sign-up screens 
 These came from checking the prototype against [PLAN.md](PLAN.md). They need frames before the team review:
 
 - Conversation item menu and delete conversation confirm.
-- Owner column, error details, and other users' private rows in Documents - Admin.
+- "My documents" and "All documents" switch, owner column, error details, and other users' private rows in Documents - Admin.
 
 ## 6. Role rules the UI must show
 

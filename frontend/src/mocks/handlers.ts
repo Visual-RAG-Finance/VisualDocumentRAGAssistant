@@ -1,7 +1,14 @@
 import { http, HttpResponse, type JsonBodyType } from "msw";
 
 import { readToken } from "@/auth/mockAuth";
-import { answerEvents, createSampleConversations, sseResponse } from "@/mocks/chat";
+import {
+  answerEvents,
+  createSampleConversations,
+  markCitationsUnavailable,
+  sseResponse,
+} from "@/mocks/chat";
+import { createDocumentStore } from "@/mocks/documents";
+import { samplePageSvg } from "@/mocks/pageImage";
 import type {
   AdminUser,
   ApiErrorBody,
@@ -15,8 +22,7 @@ import type {
   Scope,
 } from "@/types/api";
 
-// Sample data from the prototype, following docs/API_CONTRACT.md. Handlers for uploads, deletes,
-// and page images are added with their screens.
+// Placeholder APIs with sample data from the prototype, following docs/API_CONTRACT.md.
 const users: AdminUser[] = [
   {
     id: "u1",
@@ -48,64 +54,6 @@ const users: AdminUser[] = [
   },
 ];
 
-type SampleDocument = Pick<
-  Document,
-  "id" | "filename" | "visibility" | "status" | "stage" | "progress" | "page_count" | "uploaded_at"
->;
-
-const sampleDocuments: SampleDocument[] = [
-  {
-    id: "d1",
-    filename: "HR_Policy_2026.pdf",
-    visibility: "shared",
-    status: "ready",
-    stage: null,
-    progress: null,
-    page_count: 18,
-    uploaded_at: "2026-10-12T03:00:00Z",
-  },
-  {
-    id: "d2",
-    filename: "Employee_Handbook.pdf",
-    visibility: "shared",
-    status: "ready",
-    stage: null,
-    progress: null,
-    page_count: 76,
-    uploaded_at: "2026-09-15T03:00:00Z",
-  },
-  {
-    id: "d3",
-    filename: "Q3_Safety_Audit.pdf",
-    visibility: "shared",
-    status: "ready",
-    stage: null,
-    progress: null,
-    page_count: 42,
-    uploaded_at: "2026-10-03T03:00:00Z",
-  },
-  {
-    id: "d4",
-    filename: "My_Contract_Draft.pdf",
-    visibility: "private",
-    status: "ready",
-    stage: null,
-    progress: null,
-    page_count: 9,
-    uploaded_at: "2026-10-28T03:00:00Z",
-  },
-  {
-    id: "d5",
-    filename: "Vendor_Invoices_Scan.pdf",
-    visibility: "private",
-    status: "processing",
-    stage: "ocr",
-    progress: 60,
-    page_count: 24,
-    uploaded_at: "2026-11-03T03:00:00Z",
-  },
-];
-
 // Returning plain Response lets one handler send both its data type and an error body.
 function json<T>(body: T, status = 200): Response {
   return HttpResponse.json(body as JsonBodyType, { status });
@@ -115,22 +63,15 @@ function errorResponse(status: number, code: string, message: string): Response 
   return json<ApiErrorBody>({ code, message }, status);
 }
 
-function toDocument(sample: SampleDocument, role: Role): Document {
-  const canManage = sample.visibility === "private" || role === "editor" || role === "admin";
-  return {
-    ...sample,
-    error: null,
-    owner: null,
-    can_open: sample.status === "ready",
-    can_delete: canManage,
-    can_retry: false,
-  };
-}
-
 function signedInUser(request: Request): Me | null {
   const token = request.headers.get("Authorization")?.replace(/^Bearer /, "");
   return token ? readToken(token) : null;
 }
+
+// A placeholder value: the real limit, MAX_UPLOAD_MB, is an open team decision.
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+
+const documentNotFound = () => errorResponse(404, "document_not_found", "Document not found.");
 
 const conversationNotFound = () =>
   errorResponse(404, "conversation_not_found", "Conversation not found.");
@@ -138,23 +79,27 @@ const conversationNotFound = () =>
 const unauthorized = () => errorResponse(401, "unauthorized", "Sign in to continue.");
 
 /** Applies the contract's sign-in and role checks before responding. */
-function withRole(request: Request, respond: (role: Role) => Response): Response {
+function withRole(request: Request, respond: (role: Role, user: Me) => Response): Response {
   const user = signedInUser(request);
   if (!user) return unauthorized();
   if (!user.role) {
     return errorResponse(403, "no_role", "Your account has no role for this application.");
   }
-  return respond(user.role);
+  return respond(user.role, user);
 }
 
-// Sample documents and conversations are the same for every mock user.
-export function createHandlers({ delayMs = 40 }: { delayMs?: number } = {}) {
+// Sample conversations are the same for every mock user.
+export function createHandlers({
+  delayMs = 40,
+  processingMs = 12_000,
+}: { delayMs?: number; processingMs?: number } = {}) {
   const conversations = createSampleConversations();
+  const store = createDocumentStore(processingMs);
 
   const findConversation = (id: unknown) => conversations.find((item) => item.id === id);
 
   const streamAnswer = (conversation: Conversation, question: string, isRetry: boolean) =>
-    sseResponse(answerEvents(conversation, question, isRetry), delayMs);
+    sseResponse(answerEvents(conversation, question, isRetry, store.isAvailable), delayMs);
 
   return [
     http.get("/api/config", () =>
@@ -171,8 +116,10 @@ export function createHandlers({ delayMs = 40 }: { delayMs?: number } = {}) {
     }),
 
     http.get("/api/scope", ({ request }) =>
-      withRole(request, () => {
-        const ready = sampleDocuments.filter((document) => document.status === "ready");
+      withRole(request, (_role, user) => {
+        const ready = store
+          .all()
+          .filter((document) => document.status === "ready" && store.canAccess(document, user));
         return json<Scope>({
           shared_documents: ready.filter((document) => document.visibility === "shared").length,
           private_documents: ready.filter((document) => document.visibility === "private").length,
@@ -181,12 +128,103 @@ export function createHandlers({ delayMs = 40 }: { delayMs?: number } = {}) {
     ),
 
     http.get("/api/documents", ({ request }) =>
-      withRole(request, (role) =>
-        json<ApiList<Document>>({
-          items: sampleDocuments.map((document) => toDocument(document, role)),
-          total: sampleDocuments.length,
-        }),
-      ),
+      withRole(request, (role, user) => {
+        const url = new URL(request.url);
+        const search = url.searchParams.get("search")?.trim().toLowerCase() ?? "";
+        const visibility = url.searchParams.get("visibility") ?? "all";
+        const scope = url.searchParams.get("scope") ?? "accessible";
+        if (scope === "all" && role !== "admin") {
+          return errorResponse(403, "admin_required", "Admin access required.");
+        }
+        const items = store
+          .all()
+          .filter((document) => scope === "all" || store.canAccess(document, user))
+          .filter((document) => visibility === "all" || document.visibility === visibility)
+          .filter((document) => document.filename.toLowerCase().includes(search))
+          .map((document) => store.toDocument(document, user, scope === "all"));
+        return json<ApiList<Document>>({ items, total: items.length });
+      }),
+    ),
+
+    http.post("/api/documents", async ({ request }) => {
+      const form = await request.clone().formData();
+      const file = form.get("file");
+      const visibility = form.get("visibility") === "shared" ? "shared" : "private";
+      return withRole(request, (role, user) => {
+        if (visibility === "shared" && role === "employee") {
+          return errorResponse(
+            403,
+            "editor_required",
+            "Only editors and admins can upload shared documents.",
+          );
+        }
+        if (!file || typeof file === "string" || !file.name.toLowerCase().endsWith(".pdf")) {
+          return errorResponse(415, "not_a_pdf", "Only PDF files can be uploaded.");
+        }
+        if (file.size > MAX_UPLOAD_BYTES) {
+          return errorResponse(413, "file_too_large", "This file is too large to upload.");
+        }
+        return json<Document>(store.toDocument(store.add(file.name, visibility, user), user), 201);
+      });
+    }),
+
+    http.get("/api/documents/:id", ({ request, params }) =>
+      withRole(request, (_role, user) => {
+        const document = store.find(params.id);
+        return document && document.status === "ready" && store.canAccess(document, user)
+          ? json<Document>(store.toDocument(document, user))
+          : documentNotFound();
+      }),
+    ),
+
+    http.delete("/api/documents/:id", ({ request, params }) =>
+      withRole(request, (_role, user) => {
+        const document = store.find(params.id);
+        if (!document || !store.canAccess(document, user)) return documentNotFound();
+        if (!store.canManage(document, user)) {
+          return errorResponse(
+            403,
+            "editor_required",
+            "Only editors and admins can delete shared documents.",
+          );
+        }
+        store.remove(document);
+        markCitationsUnavailable(conversations, document.id);
+        return new Response(null, { status: 204 });
+      }),
+    ),
+
+    http.post("/api/documents/:id/retry", ({ request, params }) =>
+      withRole(request, (_role, user) => {
+        const document = store.find(params.id);
+        if (!document || !store.canAccess(document, user)) return documentNotFound();
+        if (!store.canManage(document, user)) {
+          return errorResponse(403, "editor_required", "You can't retry this document.");
+        }
+        if (document.status !== "failed") {
+          return errorResponse(409, "not_failed", "Only a failed document can be retried.");
+        }
+        store.retry(document);
+        return json<Document>(store.toDocument(document, user), 202);
+      }),
+    ),
+
+    http.get("/api/documents/:id/pages/:page/image", ({ request, params }) =>
+      withRole(request, (_role, user) => {
+        const document = store.find(params.id);
+        const page = Number(params.page);
+        if (
+          !document ||
+          document.status !== "ready" ||
+          !store.canAccess(document, user) ||
+          !(page >= 1 && page <= (document.page_count ?? 0))
+        ) {
+          return documentNotFound();
+        }
+        return new Response(samplePageSvg(document.filename, page), {
+          headers: { "Content-Type": "image/svg+xml", "Cache-Control": "private" },
+        });
+      }),
     ),
 
     http.get("/api/conversations", ({ request }) =>
@@ -262,6 +300,11 @@ export function createHandlers({ delayMs = 40 }: { delayMs?: number } = {}) {
           ? json<ApiList<AdminUser>>({ items: users, total: users.length })
           : errorResponse(403, "admin_required", "Admin access required."),
       ),
+    ),
+
+    // UI-only stage: an API without a placeholder answers here and never leaves the browser.
+    http.all("/api/*", () =>
+      errorResponse(501, "not_implemented", "This API placeholder isn't built yet."),
     ),
   ];
 }

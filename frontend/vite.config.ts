@@ -9,9 +9,6 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
-  server: {
-    proxy: { "/api": "http://localhost:8000" },
-  },
   build: {
     // public/ only holds the MSW development worker, which must not ship in production.
     copyPublicDir: false,
@@ -19,5 +16,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: "./src/test/setup.ts",
+    // Upload tests wait for the 3-second status poll.
+    testTimeout: 20_000,
   },
 });

@@ -61,7 +61,20 @@ const FIGURE_CITATION: Citation = {
   visibility: "shared",
   kind: "figure",
   is_scanned: false,
-  bbox: { x0: 0.15, y0: 0.25, x1: 0.85, y1: 0.6 },
+  bbox: { x0: 0.12, y0: 0.13, x1: 0.88, y1: 0.81 },
+};
+
+const SCANNED_CITATION: Citation = {
+  position: 1,
+  available: true,
+  document_id: "d5",
+  document_name: "Vendor_Invoices_Scan.pdf",
+  page_number: 2,
+  page_count: 24,
+  visibility: "private",
+  kind: "text",
+  is_scanned: true,
+  bbox: { x0: 0.08, y0: 0.26, x1: 0.92, y1: 0.4 },
 };
 
 const REMOVED_CITATION: Citation = {
@@ -80,6 +93,7 @@ const REMOVED_CITATION: Citation = {
 const LEAVE_ANSWER =
   "New employees receive 15 days of paid annual leave in their first year, accruing at 1.25 days per month. Up to 5 unused days can be carried over into the following year.";
 const FIGURE_ANSWER = "Q4 had the most incidents, with 14, compared with 9 in Q3 (Figure 3).";
+const INVOICE_ANSWER = "Invoice INV-2041 totals $4,820.00, due on 30 November 2026.";
 
 function userMessage(id: string, content: string, created_at: string): Message {
   return {
@@ -176,7 +190,41 @@ export function createSampleConversations(): Conversation[] {
         groundedMessage("m9", LEAVE_ANSWER, [HR_CITATION, REMOVED_CITATION], "2026-10-20T09:30:00Z"),
       ],
     },
+    {
+      id: "c6",
+      title: "Supplier invoice total",
+      updated_at: "2026-10-15T09:30:00Z",
+      messages: [
+        userMessage("m10", "How much is invoice INV-2041?", "2026-10-15T09:29:00Z"),
+        groundedMessage("m11", INVOICE_ANSWER, [SCANNED_CITATION], "2026-10-15T09:30:00Z"),
+      ],
+    },
   ];
+}
+
+/** Past answers stay, but citations to a deleted document stop working (docs/PLAN.md). */
+export function markCitationsUnavailable(conversations: Conversation[], documentId: string): void {
+  for (const conversation of conversations) {
+    for (const message of conversation.messages) {
+      message.citations = message.citations.map((citation) =>
+        citation.document_id === documentId
+          ? {
+              ...citation,
+              available: false,
+              document_id: null,
+              page_count: null,
+              visibility: null,
+              kind: null,
+              is_scanned: null,
+              bbox: null,
+            }
+          : citation,
+      );
+      message.closest_documents = message.closest_documents.filter(
+        (document) => document.id !== documentId,
+      );
+    }
+  }
 }
 
 function splitIntoTokens(text: string): string[] {
@@ -193,6 +241,7 @@ export function* answerEvents(
   conversation: Conversation,
   question: string,
   isRetry: boolean,
+  isDocumentAvailable: (documentId: string) => boolean,
 ): Generator<StreamEvent> {
   const now = new Date().toISOString();
   const lower = question.toLowerCase();
@@ -220,11 +269,25 @@ export function* answerEvents(
     return;
   }
 
+  // New questions can't retrieve from a deleted document, so its citations are left out.
+  const citedAvailable = (citations: Citation[]) =>
+    citations
+      .filter((citation) => citation.document_id && isDocumentAvailable(citation.document_id))
+      .map((citation, index) => ({ ...citation, position: index + 1 }));
+  const closest = CLOSEST_DOCUMENTS.filter((document) => isDocumentAvailable(document.id));
+
   let message: Message;
-  const groundedAnswer = lower.includes("leave")
+  const matchedAnswer = lower.includes("leave")
     ? { text: LEAVE_ANSWER, citations: [HR_CITATION, HANDBOOK_CITATION] }
     : lower.includes("safety") || lower.includes("incident")
       ? { text: FIGURE_ANSWER, citations: [FIGURE_CITATION] }
+      : lower.includes("invoice")
+        ? { text: INVOICE_ANSWER, citations: [SCANNED_CITATION] }
+        : null;
+  const availableCitations = citedAvailable(matchedAnswer?.citations ?? []);
+  const groundedAnswer =
+    matchedAnswer && availableCitations.length > 0
+      ? { text: matchedAnswer.text, citations: availableCitations }
       : null;
 
   if (groundedAnswer) {
@@ -239,9 +302,9 @@ export function* answerEvents(
   } else {
     yield {
       event: "not_covered",
-      data: { message: NOT_COVERED_MESSAGE, closest_documents: CLOSEST_DOCUMENTS },
+      data: { message: NOT_COVERED_MESSAGE, closest_documents: closest },
     };
-    message = notCoveredMessage(`m${nextMessageId++}`, now);
+    message = { ...notCoveredMessage(`m${nextMessageId++}`, now), closest_documents: closest };
   }
 
   conversation.messages.push(message);

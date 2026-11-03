@@ -5,6 +5,8 @@ import { AppShell } from "@/components/layout/AppShell";
 import { PagePlaceholder } from "@/components/layout/PagePlaceholder";
 import { LoginPage, SessionExpiredPage, SignUpPage } from "@/pages/AuthPages";
 import { ChatPage } from "@/pages/ChatPage";
+import { DocumentsPage } from "@/pages/DocumentsPage";
+import { DocumentViewerPage } from "@/pages/DocumentViewerPage";
 
 export function App() {
   return (
@@ -21,15 +23,11 @@ export function App() {
           <Route path="chat/:conversationId?" element={<ChatPage />} />
           <Route
             path="documents"
-            element={
-              <PagePlaceholder title="Documents" message="The document list is built in Step 5." />
-            }
+            element={<DocumentsPage />}
           />
           <Route
             path="documents/:documentId"
-            element={
-              <PagePlaceholder title="Document" message="The document viewer is built in Step 4." />
-            }
+            element={<DocumentViewerPage />}
           />
           <Route element={<RequireAdmin />}>
             <Route

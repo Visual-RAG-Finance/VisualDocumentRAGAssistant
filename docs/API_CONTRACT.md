@@ -1,6 +1,6 @@
 # API Contract — Frontend and Backend
 
-**Status:** Draft. The frontend and backend owners must agree it before feature screens are built on it. Open items are in [§9](#9-open-items).
+**Status:** Draft. In the current UI-only stage, none of these endpoints exist in the backend: the frontend uses browser placeholders with these shapes (`frontend/src/mocks/`). The frontend and backend owners must agree this contract before the backend is built. Open items are in [§9](#9-open-items).
 
 This is the agreement between the React app and FastAPI. Screens are defined in [DESIGN.md](DESIGN.md), and access rules in [PLAN.md](PLAN.md) and [AGENTS.md](../AGENTS.md). Any change to this contract is made in the same pull request as the code that needs it.
 

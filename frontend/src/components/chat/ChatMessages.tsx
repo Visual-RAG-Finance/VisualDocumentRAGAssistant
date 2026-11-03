@@ -12,11 +12,25 @@ export function UserBubble({ content }: { content: string }) {
   );
 }
 
-export function GroundedAnswer({ text, citations }: { text: string; citations: Citation[] }) {
+export function GroundedAnswer({
+  text,
+  citations,
+  activePosition,
+  onOpenCitation,
+}: {
+  text: string;
+  citations: Citation[];
+  activePosition?: number | null;
+  onOpenCitation?: (position: number) => void;
+}) {
   return (
     <div className="flex flex-col gap-3.5">
       <p className="text-[15px] leading-6 wrap-anywhere whitespace-pre-wrap text-ink">{text}</p>
-      <CitationChips citations={citations} />
+      <CitationChips
+        citations={citations}
+        activePosition={activePosition}
+        onOpen={onOpenCitation}
+      />
     </div>
   );
 }

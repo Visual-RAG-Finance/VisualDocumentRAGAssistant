@@ -12,16 +12,14 @@ import { AuthProvider } from "@/auth/AuthProvider";
 import { createQueryClient } from "@/services/queries";
 
 async function startMockApiInDevelopment(): Promise<void> {
-  if (import.meta.env.VITE_API_MOCKING !== "disabled") {
-    const { startMockApi } = await import("@/mocks/browser");
-    await startMockApi();
-  }
+  const { startMockApi } = await import("@/mocks/browser");
+  await startMockApi();
 }
 
 const root = createRoot(document.getElementById("root")!);
 
-// Sign-in is mock only for now, so production builds must not offer it. Real sign-in with
-// Keycloak replaces this check.
+// This is the UI-only stage: sign-in and every API are placeholders, so production builds must
+// not offer them. Connecting the real backend and Keycloak replaces this check.
 if (import.meta.env.DEV) {
   void startMockApiInDevelopment().then(() => {
     root.render(

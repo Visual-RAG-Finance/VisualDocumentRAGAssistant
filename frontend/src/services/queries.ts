@@ -1,6 +1,7 @@
-import { QueryClient, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, QueryClient, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
-import { api, ApiError } from "@/services/api";
+import { api, ApiError, type DocumentFilters } from "@/services/api";
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -33,4 +34,54 @@ export function useConversation(id: string | undefined) {
     queryFn: () => api.getConversation(id!),
     enabled: id !== undefined,
   });
+}
+
+const PROCESSING_POLL_MS = 3000;
+
+export function useDocuments(filters: DocumentFilters) {
+  return useQuery({
+    queryKey: ["documents", filters],
+    queryFn: () => api.getDocuments(filters),
+    // Keeps the current rows on screen while a new search or filter loads.
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) =>
+      query.state.data?.items.some(
+        (document) => document.status === "uploaded" || document.status === "processing",
+      )
+        ? PROCESSING_POLL_MS
+        : false,
+  });
+}
+
+export function useDocument(id: string | undefined) {
+  return useQuery({
+    queryKey: ["document", id],
+    queryFn: () => api.getDocument(id!),
+    enabled: id !== undefined,
+  });
+}
+
+/**
+ * Loads a page image with the Bearer token, which a plain <img> can't send, and returns a URL
+ * that an <img> can show. The URL is released when the page changes or the component goes away.
+ */
+export function usePageImage(documentId: string, pageNumber: number) {
+  const query = useQuery({
+    queryKey: ["page-image", documentId, pageNumber],
+    queryFn: () => api.getPageImage(documentId, pageNumber),
+  });
+  const { data } = query;
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!data) {
+      setUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(data);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [data]);
+
+  return { url, query };
 }

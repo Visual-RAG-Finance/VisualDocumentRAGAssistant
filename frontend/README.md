@@ -11,7 +11,13 @@ npm run test
 npm run build      # type check, then production build in dist/
 ```
 
-Development uses a mock API, so no backend is needed. To use the real backend through the `/api` proxy to port 8000, copy `.env.example` to `.env` and set `VITE_API_MOCKING=disabled`.
+## UI-only stage
+
+This stage builds the interface only, with no backend work. Every API is a placeholder that runs in the browser (`src/mocks/`), so no backend, database, Keycloak, or model is needed.
+
+- All `/api` calls are answered by the placeholders. There is no proxy to a backend, and an API without a placeholder returns `501`.
+- Placeholder data is sample data. It resets when the page reloads.
+- Placeholders follow the shapes in [docs/API_CONTRACT.md](../docs/API_CONTRACT.md), so the real backend can replace them later without changing screens.
 
 ## Trying chat with the mock API
 
@@ -19,14 +25,23 @@ Mock answers depend on the question:
 
 - Mentions "leave": an answer with citations.
 - Mentions "safety" or "incident": an answer citing a figure.
+- Mentions "invoice": an answer citing a scanned page.
 - Mentions "fail": the model fails after a partial answer. Try again then gives the not-covered response.
 - Anything else: the not-covered response.
+
+## Trying documents with the placeholder API
+
+Uploaded files are not stored or read, and they don't change chat answers. Processing is simulated over about 12 seconds.
+
+- A file name containing "fail" ends in the failed state. Retry then succeeds.
+- Deleting a document turns its citations in sample chats into removed citations.
+- Sign in as Dara Sok (admin) to see "All documents", including another user's private files.
 
 ## Sign-in is mock only
 
 Sign-in and sign-up are development stand-ins until Keycloak is connected. Use any password, or pick a demo account for each role. Passwords are never saved. New accounts are employees and are saved only in your browser.
 
-The real backend rejects mock tokens, and production builds show a "not set up" message instead of the app. See [docs/DESIGN.md](../docs/DESIGN.md) section 5.
+Production builds show a "not set up" message instead of the app, because they have no placeholders or sign-in to use. See [docs/DESIGN.md](../docs/DESIGN.md) section 5.
 
 ## Layout of `src/`
 

@@ -4,9 +4,17 @@ import type {
   ApiList,
   Conversation,
   ConversationSummary,
+  Document,
   Me,
   Scope,
+  Visibility,
 } from "@/types/api";
+
+export interface DocumentFilters {
+  search: string;
+  visibility: Visibility | "all";
+  scope: "accessible" | "all";
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -58,6 +66,35 @@ export const api = {
   getConversations: () => getJson<ApiList<ConversationSummary>>("/api/conversations"),
   getConversation: (id: string) => getJson<Conversation>(`/api/conversations/${id}`),
   createConversation: () => getJson<ConversationSummary>("/api/conversations", "POST"),
+  getDocuments: (filters: DocumentFilters) => {
+    const params = new URLSearchParams({
+      visibility: filters.visibility,
+      scope: filters.scope,
+    });
+    if (filters.search) params.set("search", filters.search);
+    return getJson<ApiList<Document>>(`/api/documents?${params}`);
+  },
+  getDocument: (id: string) => getJson<Document>(`/api/documents/${id}`),
+  uploadDocument: async (file: File, visibility: Visibility) => {
+    const body = new FormData();
+    body.set("file", file);
+    body.set("visibility", visibility);
+    const response = await fetch("/api/documents", {
+      method: "POST",
+      headers: authHeaders(),
+      body,
+    });
+    await assertOk(response);
+    return (await response.json()) as Document;
+  },
+  deleteDocument: async (id: string) => {
+    await request(`/api/documents/${id}`, "DELETE");
+  },
+  retryDocument: (id: string) => getJson<Document>(`/api/documents/${id}/retry`, "POST"),
+  getPageImage: async (documentId: string, pageNumber: number) => {
+    const path = `/api/documents/${documentId}/pages/${pageNumber}/image`;
+    return (await request(path)).blob();
+  },
   deleteConversation: async (id: string) => {
     await request(`/api/conversations/${id}`, "DELETE");
   },
