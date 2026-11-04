@@ -65,6 +65,13 @@ Production builds show a "not set up" message instead of the app, because they h
 - `types/`: API types from the contract.
 - `styles/`: design tokens from DESIGN.md.
 
+## Screen sizes
+
+The app works from phone to desktop. See [docs/DESIGN.md](../docs/DESIGN.md) section 3.
+
+- Use Tailwind screen variants for page layout, and container variants (`@4xl:`) for content that must react to the sidebar opening or closing.
+- Use `touch:` to show anything that otherwise appears only on hover.
+
 ## Rules
 
 - Nothing loads from outside the company network: no CDN fonts, icons, or scripts.

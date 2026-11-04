@@ -14,7 +14,12 @@ function chipLabel(citation: Citation): string {
   return parts.join("  ·  ");
 }
 
-const CHIP_CLASSES = "flex h-[30px] items-center rounded-[15px] border px-3 text-xs whitespace-pre";
+const CHIP_CLASSES = "flex h-[30px] max-w-full items-center rounded-[15px] border px-3 text-xs";
+
+// Long file names shorten instead of pushing past the edge of a phone screen.
+function ChipLabel({ citation }: { citation: Citation }) {
+  return <span className="truncate whitespace-pre">{chipLabel(citation)}</span>;
+}
 
 interface CitationChipsProps {
   citations: Citation[];
@@ -28,12 +33,12 @@ export function CitationChips({ citations, activePosition, onOpen }: CitationChi
   const removed = citations.filter((citation) => !citation.available);
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className={cn("flex flex-col gap-3.5", !onOpen && "animate-rise-in")}>
       <ul aria-label="Sources" className="flex flex-wrap gap-2">
         {citations.map((citation) => {
           const active = citation.position === activePosition;
           return (
-            <li key={citation.position}>
+            <li key={citation.position} className="max-w-full">
               {citation.available && onOpen ? (
                 <button
                   type="button"
@@ -47,7 +52,7 @@ export function CitationChips({ citations, activePosition, onOpen }: CitationChi
                       : "border-border-strong bg-white text-ink-soft",
                   )}
                 >
-                  {chipLabel(citation)}
+                  <ChipLabel citation={citation} />
                 </button>
               ) : (
                 <span
@@ -59,7 +64,7 @@ export function CitationChips({ citations, activePosition, onOpen }: CitationChi
                       : "text-placeholder",
                   )}
                 >
-                  {chipLabel(citation)}
+                  <ChipLabel citation={citation} />
                 </span>
               )}
             </li>

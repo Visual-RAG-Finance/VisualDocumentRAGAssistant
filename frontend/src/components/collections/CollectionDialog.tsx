@@ -185,7 +185,7 @@ export function CollectionDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined} className="w-[520px] gap-[18px]">
+      <DialogContent aria-describedby={undefined} className="max-w-[520px] gap-[18px]">
         <DialogTitle>{collection ? "Edit collection" : "New collection"}</DialogTitle>
         <CollectionForm
           collection={collection}

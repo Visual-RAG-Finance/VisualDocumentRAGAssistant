@@ -2,6 +2,7 @@ import { Link, NavLink } from "react-router";
 
 import { useAuth } from "@/auth/AuthProvider";
 import { ChatGroups } from "@/components/layout/ChatGroups";
+import { CloseSidebarButton } from "@/components/layout/SidebarContext";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useMe } from "@/services/queries";
@@ -19,7 +20,7 @@ function NavItem({ to, label }: { to: string; label: string }) {
       to={to}
       className={({ isActive }) =>
         cn(
-          "flex h-[34px] items-center rounded-md px-2.5 text-[13px]",
+          "flex h-[34px] items-center rounded-md px-2.5 text-[13px] max-lg:h-10",
           isActive ? "bg-ink font-semibold text-white" : "text-ink-soft",
         )
       }
@@ -53,14 +54,22 @@ function UserSummary() {
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ className }: { className?: string }) {
   const me = useMe();
 
   return (
-    <aside className="flex h-full w-[260px] shrink-0 flex-col gap-5 border-r border-border bg-bg-sidebar p-4">
-      <Link to="/chat" className="text-base font-semibold text-ink">
-        Visual Docs
-      </Link>
+    <aside
+      className={cn(
+        "flex h-full w-[260px] shrink-0 flex-col gap-5 border-r border-border bg-bg-sidebar p-4",
+        className,
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <Link to="/chat" className="truncate text-base font-semibold text-ink">
+          Visual Docs
+        </Link>
+        <CloseSidebarButton />
+      </div>
 
       <Link
         to="/chat"

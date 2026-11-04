@@ -48,7 +48,7 @@ export function Composer({ value, onChange, onSubmit, disabled, footer }: Compos
       maxLength={MAX_QUESTION_LENGTH}
       aria-label="Ask about your documents"
       placeholder="Ask about your documents…"
-      className="max-h-40 min-w-0 flex-1 resize-none self-center bg-transparent text-sm leading-5 text-ink outline-none placeholder:text-placeholder"
+      className="max-h-40 min-w-0 flex-1 resize-none self-center bg-transparent text-sm leading-5 text-ink outline-none placeholder:text-placeholder max-sm:text-base"
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={handleKeyDown}
     />

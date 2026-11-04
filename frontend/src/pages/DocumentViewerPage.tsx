@@ -1,6 +1,7 @@
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 
 import { PagePlaceholder } from "@/components/layout/PagePlaceholder";
+import { OpenSidebarButton } from "@/components/layout/SidebarContext";
 import { PageImage } from "@/components/source/PageImage";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -34,42 +35,46 @@ function DocumentViewer({ document }: { document: Document }) {
 
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center gap-4 border-b border-border px-7">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2 md:gap-x-4 md:px-7">
+        <OpenSidebarButton />
         <Link to="/documents" className="shrink-0 text-[13px] text-ink-soft hover:text-ink">
-          ←&nbsp;&nbsp;Documents
+          ←<span className="max-sm:sr-only">&nbsp;&nbsp;Documents</span>
         </Link>
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
           {document.filename}
         </h1>
-        <span className="shrink-0 text-[13px] text-muted">
-          Page {page} of {pageCount}
-        </span>
-        <div className="flex shrink-0 gap-1">
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label="Previous page"
-            disabled={page <= 1}
-            onClick={() => goToPage(page - 1)}
-          >
-            ‹
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label="Next page"
-            disabled={page >= pageCount}
-            onClick={() => goToPage(page + 1)}
-          >
-            ›
-          </Button>
+        {/* On a phone these move to their own row, so the file name keeps its space. */}
+        <div className="flex shrink-0 items-center justify-between gap-3 max-sm:w-full md:gap-4">
+          <span className="shrink-0 text-[13px] text-muted">
+            Page {page} of {pageCount}
+          </span>
+          <div className="flex shrink-0 gap-1">
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label="Previous page"
+              disabled={page <= 1}
+              onClick={() => goToPage(page - 1)}
+            >
+              ‹
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label="Next page"
+              disabled={page >= pageCount}
+              onClick={() => goToPage(page + 1)}
+            >
+              ›
+            </Button>
+          </div>
         </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
         <nav
           aria-label="Pages"
-          className="flex w-[148px] shrink-0 flex-col items-center gap-3.5 overflow-y-auto border-r border-border bg-bg-panel p-4"
+          className="hidden w-[148px] shrink-0 flex-col items-center gap-3.5 overflow-y-auto border-r border-border bg-bg-panel p-4 md:flex"
         >
           {thumbnailPages(page, pageCount).map((number) => (
             <button
@@ -100,7 +105,7 @@ function DocumentViewer({ document }: { document: Document }) {
           ))}
         </nav>
 
-        <div className="flex-1 overflow-auto bg-bg-bubble p-8">
+        <div className="min-w-0 flex-1 overflow-auto bg-bg-bubble p-3 md:p-8">
           <div className="mx-auto w-[560px] max-w-full">
             <PageImage
               key={page}

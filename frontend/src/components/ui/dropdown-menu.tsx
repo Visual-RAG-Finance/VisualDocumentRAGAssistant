@@ -15,7 +15,7 @@ export function DropdownMenuContent({
     <MenuPrimitive.Portal>
       <MenuPrimitive.Content
         sideOffset={sideOffset}
-        className={cn("min-w-32 rounded-lg border border-border bg-white p-1", className)}
+        className={cn("z-50 min-w-32 origin-(--radix-dropdown-menu-content-transform-origin) rounded-lg border border-border bg-white p-1 data-[state=closed]:animate-menu-out data-[state=open]:animate-menu-in", className)}
         {...props}
       />
     </MenuPrimitive.Portal>

@@ -47,13 +47,13 @@ export function PageImage({
   if (!url) return <PageState>Loading page…</PageState>;
 
   return (
-    <div className="relative w-full border border-border bg-white">
+    <div className="relative w-full animate-fade-in border border-border bg-white">
       <img src={url} alt={alt} className="block w-full" />
       {highlight && (
         // Bounding boxes are fractions of the page, so the area stays right at any display size.
         <div
           data-testid="citation-highlight"
-          className="absolute border border-highlight-border bg-highlight"
+          className="absolute animate-rise-in border border-highlight-border bg-highlight"
           style={{
             left: `${highlight.x0 * 100}%`,
             top: `${highlight.y0 * 100}%`,

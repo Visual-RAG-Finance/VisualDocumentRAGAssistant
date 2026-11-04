@@ -7,6 +7,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatDay } from "@/lib/dates";
+import { cn } from "@/lib/utils";
 import type { Document, DocumentStage } from "@/types/api";
 
 const STAGE_NAMES: Record<DocumentStage, string> = {
@@ -86,7 +87,7 @@ function CollectionsCell({
   const others = names.length - 1;
 
   return (
-    <span title={names.join(", ")} className="flex min-w-0 gap-1">
+    <span title={names.join(", ")} className="inline-flex max-w-full min-w-0 gap-1 @4xl:flex">
       <span className="truncate">{names[0]}</span>
       {others > 0 && <span className="shrink-0 text-muted">+{others}</span>}
     </span>
@@ -94,7 +95,7 @@ function CollectionsCell({
 }
 
 const ACTIONS_BUTTON_CLASSES =
-  "flex size-8 items-center justify-center rounded-md text-base font-semibold";
+  "flex size-8 items-center justify-center rounded-md text-base font-semibold max-lg:size-10";
 
 const LOCKED_DELETE_REASON = "Only editors and admins can delete shared documents";
 
@@ -170,29 +171,38 @@ export function DocumentsTable({
   onAddToCollection,
   onDelete,
 }: DocumentsTableProps) {
+  // Below the @4xl width each row is a card. It depends on the content's width, not the screen's,
+  // because collapsing the sidebar changes how much room the table has.
   const headerClasses = "pr-4 pb-3 text-left text-xs font-semibold text-faint";
-  const cellClasses = "pr-4 text-[13px] text-ink-soft";
+  const cellClasses = "text-[13px] text-ink-soft @4xl:pr-4";
+  // On a card: name, then status, then one line of details, then any collections.
+  const detailClasses = `${cellClasses} order-2`;
+  // Beside an Owner column there isn't room for Collections until the content is wider.
+  const collectionsVisibility = showOwner ? "@4xl:hidden @6xl:table-cell" : "";
 
   return (
-    <table className="w-full table-fixed border-collapse">
-      <thead>
+    <table className="block w-full table-fixed border-collapse @4xl:table">
+      <thead className="hidden @4xl:table-header-group">
         <tr className="border-b border-border">
           <th className={headerClasses}>Name</th>
-          {showOwner && <th className={`${headerClasses} w-[150px]`}>Owner</th>}
-          <th className={`${headerClasses} w-[170px]`}>Collections</th>
-          <th className={`${headerClasses} w-[90px]`}>Visibility</th>
-          <th className={`${headerClasses} w-[230px]`}>Status</th>
-          <th className={`${headerClasses} w-[64px]`}>Pages</th>
-          <th className={`${headerClasses} w-[126px]`}>Uploaded</th>
+          {showOwner && <th className={`${headerClasses} w-[120px]`}>Owner</th>}
+          <th className={`${headerClasses} ${collectionsVisibility} w-[140px]`}>Collections</th>
+          <th className={`${headerClasses} w-[84px]`}>Visibility</th>
+          <th className={`${headerClasses} w-[210px]`}>Status</th>
+          <th className={`${headerClasses} w-[60px]`}>Pages</th>
+          <th className={`${headerClasses} w-[112px]`}>Uploaded</th>
           <th className="w-8 pb-3">
             <span className="sr-only">Actions</span>
           </th>
         </tr>
       </thead>
-      <tbody>
+      <tbody className="block @4xl:table-row-group">
         {documents.map((document) => (
-          <tr key={document.id} className="h-14 border-b border-border">
-            <td className="pr-4">
+          <tr
+            key={document.id}
+            className="relative flex animate-fade-in flex-wrap items-center gap-x-3 gap-y-1 border-b border-border py-3 @4xl:table-row @4xl:h-14 @4xl:py-0"
+          >
+            <td className="w-full pr-10 @4xl:w-auto @4xl:pr-4">
               {document.can_open ? (
                 <Link
                   to={`/documents/${document.id}`}
@@ -211,24 +221,35 @@ export function DocumentsTable({
               )}
             </td>
             {showOwner && (
-              <td className={cellClasses}>
-                <span className="block truncate">{document.owner?.display_name ?? "—"}</span>
+              <td className={`${detailClasses} before:content-['Owner:_'] @4xl:before:content-none`}>
+                <span className="@4xl:block @4xl:truncate">{document.owner?.display_name ?? "—"}</span>
               </td>
             )}
-            <td className={cellClasses}>
+            <td
+              className={cn(
+                cellClasses,
+                collectionsVisibility,
+                "order-3 w-full before:content-['Collections:_'] @4xl:w-auto @4xl:before:content-none",
+                // An empty line only adds noise on a card, but the table keeps its column.
+                document.collection_ids.length === 0 &&
+                  (showOwner ? "hidden @6xl:table-cell" : "hidden @4xl:table-cell"),
+              )}
+            >
               <CollectionsCell document={document} collectionNames={collectionNames} />
             </td>
-            <td className={cellClasses}>{VISIBILITY_NAMES[document.visibility]}</td>
-            <td className={`${cellClasses} overflow-hidden`}>
+            <td className={detailClasses}>{VISIBILITY_NAMES[document.visibility]}</td>
+            <td className={`${cellClasses} order-1 w-full overflow-hidden @4xl:w-auto`}>
               <StatusCell
                 document={document}
                 onRetry={onRetry}
                 retrying={retryingId === document.id}
               />
             </td>
-            <td className={cellClasses}>{document.page_count ?? "—"}</td>
-            <td className={cellClasses}>{formatDay(document.uploaded_at)}</td>
-            <td>
+            <td className={`${detailClasses} before:content-['Pages:_'] @4xl:before:content-none`}>
+              {document.page_count ?? "—"}
+            </td>
+            <td className={detailClasses}>{formatDay(document.uploaded_at)}</td>
+            <td className="absolute top-2 right-0 @4xl:static">
               <RowActions
                 document={document}
                 onAddToCollection={onAddToCollection}

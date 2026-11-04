@@ -39,12 +39,12 @@ export function ConversationItem({ conversation }: { conversation: ConversationS
   });
 
   return (
-    <li className="group relative">
+    <li className="group relative animate-fade-in">
       <NavLink
         to={`/chat/${conversation.id}`}
         className={({ isActive }) =>
           cn(
-            "flex h-[34px] items-center rounded-md pr-8 pl-2.5 text-[13px]",
+            "flex h-[34px] items-center rounded-md pr-8 pl-2.5 text-[13px] max-lg:h-10",
             isActive ? "bg-bg-selected text-ink" : "text-ink-soft",
           )
         }
@@ -58,7 +58,7 @@ export function ConversationItem({ conversation }: { conversation: ConversationS
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
           aria-label={`Options for ${title}`}
-          className="absolute top-1 right-1 size-[26px] rounded-md text-ink opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-bg-bubble focus-visible:opacity-100 data-[state=open]:opacity-100"
+          className="absolute top-1 right-1 size-[26px] rounded-md text-ink opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-bg-bubble focus-visible:opacity-100 data-[state=open]:opacity-100 max-lg:top-1.5 max-lg:size-7 touch:opacity-100"
         >
           ⋯
         </DropdownMenuTrigger>

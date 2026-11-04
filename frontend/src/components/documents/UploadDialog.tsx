@@ -123,7 +123,7 @@ export function UploadDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent aria-describedby={undefined} className="w-[520px] gap-[18px]">
+      <DialogContent aria-describedby={undefined} className="max-w-[520px] gap-[18px]">
         <DialogTitle>Upload document</DialogTitle>
 
         <label
@@ -160,7 +160,7 @@ export function UploadDialog({
           <legend className="mb-2 text-xs font-semibold text-faint">
             Who can search this document?
           </legend>
-          <div className="flex gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row">
             <OptionCard
               value="private"
               selected={visibility === "private"}

@@ -25,6 +25,8 @@ function parseSourceParam(value: string | null) {
   return { messageId: value.slice(0, separator), position: Number(value.slice(separator + 1)) };
 }
 
+const NEW_MESSAGE_MS = 2000;
+
 function SavedMessage({
   message,
   activePosition,
@@ -38,7 +40,11 @@ function SavedMessage({
   onSearchAll?: () => void;
   searchAllDisabled: boolean;
 }) {
-  if (message.role === "user") return <UserBubble content={message.content} />;
+  if (message.role === "user") {
+    // Only a question just asked animates, not every question when reopening a chat.
+    const isNew = Date.now() - Date.parse(message.created_at) < NEW_MESSAGE_MS;
+    return <UserBubble content={message.content} isNew={isNew} />;
+  }
   if (message.evidence_status === "not_covered") {
     return (
       <NotCoveredAnswer
@@ -77,17 +83,19 @@ function AnswerInProgress({
         <UserBubble content={answer.pendingQuestion} />
       )}
       {answer.notCovered ? (
-        <NotCoveredAnswer
-          message={answer.notCovered.message}
-          closestDocuments={answer.notCovered.closestDocuments}
-          // Disabled until the answer finishes. Then the saved message offers the same action.
-          onSearchAll={inCollection ? () => undefined : undefined}
-          searchAllDisabled
-        />
+        <div className="animate-rise-in">
+          <NotCoveredAnswer
+            message={answer.notCovered.message}
+            closestDocuments={answer.notCovered.closestDocuments}
+            // Disabled until the answer finishes. Then the saved message offers the same action.
+            onSearchAll={inCollection ? () => undefined : undefined}
+            searchAllDisabled
+          />
+        </div>
       ) : answer.text ? (
         <GroundedAnswer text={answer.text} citations={answer.citations} />
       ) : (
-        <p role="status" className="text-sm text-muted">
+        <p role="status" className="animate-pulse text-sm text-muted">
           Searching your documents…
         </p>
       )}
@@ -274,8 +282,13 @@ export function ChatPage() {
     if (conversation.isPending && !activeAnswer) return <CenteredState title="Loading…" />;
 
     return (
-      <div ref={threadRef} className="flex-1 overflow-y-auto px-4 pt-12 pb-6">
-        <div role="log" className="mx-auto flex w-[680px] max-w-full flex-col gap-8">
+      <div ref={threadRef} className="flex-1 overflow-y-auto px-4 pt-6 pb-6 md:pt-12">
+        <div
+          // Switching chats fades the new one in. New messages in this chat keep the rest in place.
+          key={conversationId}
+          role="log"
+          className="mx-auto flex w-[680px] max-w-full animate-fade-in flex-col gap-8"
+        >
           {messages.map((message, index) => (
             <SavedMessage
               key={message.id}
@@ -318,7 +331,7 @@ export function ChatPage() {
           actions={
             conversationId &&
             !conversationMissing && (
-              <span className="max-w-60 shrink-0 truncate rounded-full border border-border px-3 py-1 text-xs text-muted">
+              <span className="max-w-28 shrink-0 truncate rounded-full border border-border px-3 py-1 text-xs sm:max-w-60 text-muted">
                 {collection.data?.name ?? (scopeId ? "Collection" : "All documents")}
               </span>
             )
@@ -326,10 +339,10 @@ export function ChatPage() {
         />
         {renderContent()}
         {conversationId && !conversationMissing && (
-          <div className="px-4 pb-7">{renderComposer()}</div>
+          <div className="px-4 pb-4 md:pb-7">{renderComposer()}</div>
         )}
       </div>
-      {openCitation && <SourcePanel citation={openCitation} onClose={closeSource} />}
+      <SourcePanel citation={openCitation ?? null} onClose={closeSource} />
       <CollectionDialog
         open={editingCollection}
         collection={collection.data ?? null}

@@ -153,13 +153,13 @@ export function DocumentsPage() {
       ) : (
         <>
           <PageHeader title="Documents" actions={uploadButton} />
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-7">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 @container md:p-7">
             <div className="flex shrink-0 flex-wrap items-center gap-3 pb-3">
               <Input
                 type="search"
                 aria-label="Search documents"
                 placeholder="Search documents"
-                className="h-9 w-[300px] text-[13px]"
+                className="h-9 w-full text-[13px] sm:w-[300px]"
                 value={searchText}
                 onChange={(event) => setSearchText(event.target.value)}
               />

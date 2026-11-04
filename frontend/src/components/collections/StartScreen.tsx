@@ -95,7 +95,7 @@ function CollectionCard({
   onDelete: () => void;
 }) {
   return (
-    <div className="group relative">
+    <div className="group relative animate-fade-in">
       <button
         type="button"
         aria-pressed={selected}
@@ -116,7 +116,7 @@ function CollectionCard({
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
           aria-label={`Options for ${collection.name}`}
-          className="absolute top-2 right-2 flex size-7 items-center justify-center rounded-md text-base font-semibold text-ink opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-bg-bubble focus-visible:opacity-100 data-[state=open]:opacity-100"
+          className="absolute top-2 right-2 flex size-7 items-center justify-center rounded-md text-base font-semibold text-ink opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-bg-bubble focus-visible:opacity-100 data-[state=open]:opacity-100 touch:opacity-100"
         >
           ⋯
         </DropdownMenuTrigger>
@@ -143,11 +143,11 @@ export function StartScreen({ selected, onSelect, composer }: StartScreenProps) 
   const [deleting, setDeleting] = useState<Collection | null>(null);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-10">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-6 sm:py-10">
       {/* my-auto centers the column, and still lets it scroll when there are many cards. */}
       <div className="m-auto flex w-[680px] max-w-full flex-col gap-6">
         <div className="flex flex-col items-center gap-2.5 text-center">
-          <h2 className="text-[26px] font-semibold text-ink">What would you like to know?</h2>
+          <h2 className="text-[22px] font-semibold text-ink sm:text-[26px]">What would you like to know?</h2>
           <p className="text-sm text-muted">
             Ask about your documents. Every answer shows the page it came from.
           </p>
@@ -173,7 +173,7 @@ export function StartScreen({ selected, onSelect, composer }: StartScreenProps) 
             </div>
           )}
           {collections.isPending && <p className="text-sm text-muted">Loading collections…</p>}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
             {collections.data?.items.map((collection) => (
               <CollectionCard
                 key={collection.id}
@@ -187,7 +187,7 @@ export function StartScreen({ selected, onSelect, composer }: StartScreenProps) 
             <button
               type="button"
               onClick={() => setCreating(true)}
-              className="flex h-[104px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border-strong px-3.5 text-[13px] text-ink-soft hover:bg-bg-panel"
+              className="flex h-[104px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed max-sm:h-16 border-border-strong px-3.5 text-[13px] text-ink-soft hover:bg-bg-panel"
             >
               +&nbsp;&nbsp;New collection
               {collections.data?.items.length === 0 && (

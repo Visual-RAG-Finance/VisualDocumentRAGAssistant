@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useMatch } from "react-router";
 
 import { ConversationItem } from "@/components/layout/ConversationItem";
+import { cn } from "@/lib/utils";
 import { useCollections, useConversations } from "@/services/queries";
 import type { ConversationSummary } from "@/types/api";
 
@@ -60,14 +61,20 @@ function ChatGroup({
           aria-expanded={isOpen}
           title={group.name}
           onClick={onToggle}
-          className="flex h-[30px] w-full items-center gap-1.5 rounded-md pr-8 pl-1 text-left text-[13px] font-semibold text-ink hover:bg-bg-bubble"
+          className="flex h-[30px] w-full items-center gap-1.5 rounded-md pr-8 pl-1 text-left text-[13px] font-semibold text-ink hover:bg-bg-bubble max-lg:h-10"
         >
-          <span aria-hidden="true" className="w-3 shrink-0 text-center text-[10px] text-muted">
-            {isOpen ? "▾" : "▸"}
+          <span
+            aria-hidden="true"
+            className={cn(
+              "w-3 shrink-0 text-center text-[10px] text-muted transition-transform duration-200 ease-standard",
+              isOpen && "rotate-90",
+            )}
+          >
+            ▸
           </span>
           <span className="min-w-0 flex-1 truncate">{group.name}</span>
           {!isOpen && (
-            <span className="text-xs font-normal text-muted">
+            <span className="animate-fade-in text-xs font-normal text-muted">
               <span className="sr-only">, chats: </span>
               {group.chats.length}
             </span>
@@ -77,14 +84,22 @@ function ChatGroup({
           to={group.newChatPath}
           aria-label={`New chat in ${group.name}`}
           title={`New chat in ${group.name}`}
-          className="absolute top-0.5 right-1 flex size-[26px] items-center justify-center rounded-md text-sm text-ink opacity-0 group-focus-within/chats:opacity-100 group-hover/chats:opacity-100 hover:bg-bg-selected focus-visible:opacity-100"
+          className="absolute top-0.5 right-1 flex size-[26px] max-lg:top-1.5 max-lg:size-7 items-center justify-center rounded-md text-sm text-ink opacity-0 group-focus-within/chats:opacity-100 group-hover/chats:opacity-100 hover:bg-bg-selected focus-visible:opacity-100 touch:opacity-100"
         >
           +
         </Link>
       </div>
 
-      {isOpen && (
-        <ul className="flex flex-col gap-0.5 pl-3">
+      {/* A grid row can animate to its content's height, which a plain height can't do. */}
+      <div
+        aria-hidden={!isOpen}
+        inert={!isOpen}
+        className={cn(
+          "grid transition-[grid-template-rows] duration-200 ease-standard",
+          isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+        )}
+      >
+        <ul className="flex min-h-0 flex-col gap-0.5 overflow-hidden pl-3">
           {group.chats.length === 0 && (
             <li className="flex h-7 items-center px-2.5 text-xs text-muted">No chats yet</li>
           )}
@@ -103,7 +118,7 @@ function ChatGroup({
             </li>
           )}
         </ul>
-      )}
+      </div>
     </div>
   );
 }

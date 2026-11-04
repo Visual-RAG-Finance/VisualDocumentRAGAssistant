@@ -2,7 +2,7 @@
 
 Design decisions for the web interface. The visual prototype lives in FigCraft (`VisaulRAG.figcraft`, kept outside this repo); this file is the written source of truth so the frontend can be built without opening it.
 
-Scope: Prototype 1 (English annual reports and financial statements), **desktop only**, **light theme only**. Prototype quality, not production polish. The final system must support English questions about Khmer PDFs and Khmer questions about English PDFs; Khmer interface translation has not been decided.
+Scope: Prototype 1 (English annual reports and financial statements), **light theme only**, responsive from phone to desktop. Prototype quality, not production polish. The final system must support English questions about Khmer PDFs and Khmer questions about English PDFs; Khmer interface translation has not been decided.
 
 **Proposed, pending team agreement:** collection cards on the New chat screen, and sidebar chats grouped by collection in place of Recent. Chat stays home (principle 2). This is built on placeholders, with no prototype frames yet. See [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md).
 
@@ -60,7 +60,7 @@ Font: **Inter** (bundled). Use weights 400 and 600 only (a 500 weight is not ava
 
 ## 3. Layout
 
-Desktop only, designed at 1440×900.
+Designed at 1440×900 and adapted to smaller screens. See [Screen sizes](#screen-sizes).
 
 ```
 ┌───────────┬──────────────────────────────┬────────────┐
@@ -74,6 +74,20 @@ Desktop only, designed at 1440×900.
 - **Chat content:** single centered column, 680 wide.
 - **Source panel (380):** shown only on Chat, only after a citation is clicked. Contains document name, page number and visibility, the page image with highlight, and "Open full document".
 - **Documents content:** full-width table with 28 padding.
+
+### Screen sizes
+
+| Part | Phone (under 640) | Tablet (640 to 1023) | Desktop (1024 and up) |
+| :--- | :---- | :----- | :------ |
+| Sidebar | Drawer over the page, closed by default | Same as phone | Beside the page. It can collapse, and the browser remembers the choice |
+| Source panel | Covers the whole screen | 380 wide over the chat, with a scrim | Same as tablet until 1280, then beside the chat |
+| Documents and Admin | Each row is a card | Table when the content is wide enough | Table when the content is wide enough, so it also adapts when the sidebar opens |
+| Document viewer | No thumbnails. Page controls on their own row | Thumbnails from 768 | Thumbnails |
+| Collection cards | 1 column | 2 columns, then 3 from 768 | 3 columns |
+
+- Tap targets are at least 40 high below 1024.
+- Controls revealed by hover, such as `⋯` and **+** in the sidebar, are always visible on touch screens.
+- Inputs use 16px text on phones, so focusing one doesn't zoom the page.
 
 ## 4. Components
 
@@ -143,10 +157,20 @@ The UI hides or disables by role for clarity only. The backend enforces access (
 - Every async view has loading, empty, and error states (TanStack Query).
 - Processing status is polled on the Documents page.
 
+### Motion
+
+Motion explains what changed. It stays quick and subtle, and comes from tokens in `frontend/src/styles/index.css`.
+
+- **Timing:** things appear in 140 to 240ms and leave faster, in 100 to 180ms.
+- **What moves:** dialogs and menus scale and fade, the drawer and source panel slide, the desktop sidebar and chat groups change size, and pages fade.
+- **Hover and selection:** colors ease over 120ms.
+- **Reduced motion:** the system's reduced motion setting turns all of this off.
+- **Streaming answers:** text doesn't animate word by word, because the stream already shows progress.
+
 ## 9. Open decisions
 
 - **Viewer technology:** this design shows rendered page images in the source panel and document viewer, while [TECH_STACK.md](TECH_STACK.md) lists react-pdf. Recommended: use page images only and drop react-pdf. Team to confirm.
 
 ## 10. Out of scope
 
-Dark theme, mobile and tablet layouts, answer feedback (thumbs), suggested questions, role editing inside our app, a separate replace-document action. Khmer interface translation is an open decision, separate from the required bilingual question answering.
+Dark theme, answer feedback (thumbs), suggested questions, role editing inside our app, a separate replace-document action. Khmer interface translation is an open decision, separate from the required bilingual question answering.

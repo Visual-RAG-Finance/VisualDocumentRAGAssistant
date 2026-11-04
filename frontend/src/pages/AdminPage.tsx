@@ -14,8 +14,8 @@ function UsersTable({ users }: { users: AdminUser[] }) {
   const headerClasses = "pr-4 pb-3 text-left text-xs font-semibold text-faint";
 
   return (
-    <table className="w-full table-fixed border-collapse">
-      <thead>
+    <table className="block w-full table-fixed border-collapse @3xl:table">
+      <thead className="hidden @3xl:table-header-group">
         <tr className="border-b border-border">
           <th className={headerClasses}>Name</th>
           <th className={`${headerClasses} w-[296px]`}>Email</th>
@@ -23,12 +23,19 @@ function UsersTable({ users }: { users: AdminUser[] }) {
           <th className={`${headerClasses} w-[140px]`}>Last active</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody className="block @3xl:table-row-group">
         {users.map((user) => (
-          <tr key={user.id} className="h-14 border-b border-border">
-            <td className="truncate pr-4 text-sm font-semibold text-ink">{user.display_name}</td>
-            <td className="truncate pr-4 text-[13px] text-ink-soft">{user.email}</td>
-            <td className="pr-4 text-[13px] text-ink-soft">
+          <tr
+            key={user.id}
+            className="flex flex-wrap gap-x-3 gap-y-0.5 border-b border-border py-3 @3xl:table-row @3xl:h-14 @3xl:py-0"
+          >
+            <td className="w-full truncate text-sm font-semibold text-ink @3xl:w-auto @3xl:pr-4">
+              {user.display_name}
+            </td>
+            <td className="w-full truncate text-[13px] text-ink-soft @3xl:w-auto @3xl:pr-4">
+              {user.email}
+            </td>
+            <td className="text-[13px] text-ink-soft @3xl:pr-4">
               {user.role ? ROLE_NAMES[user.role] : "No role"}
             </td>
             <td className="text-[13px] text-muted">
@@ -66,8 +73,8 @@ export function AdminPage() {
   return (
     <>
       <PageHeader title="Admin" />
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-7">
-        <div className="flex min-h-12 shrink-0 items-center justify-between gap-4 rounded-[10px] border border-border bg-bg-panel px-4 py-2">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 @container md:p-7">
+        <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[10px] border border-border bg-bg-panel px-4 py-2">
           <p className="text-[13px] text-ink-soft">
             Users and roles are managed in Keycloak. This list is read-only.
           </p>
