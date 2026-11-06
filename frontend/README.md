@@ -33,7 +33,7 @@ Mock answers depend on the question:
 
 ## Trying collections with the placeholder API
 
-Collections are built on placeholders. They are still a proposal until the team agrees ([docs/COLLECTIONS_PLAN.md](../docs/COLLECTIONS_PLAN.md)).
+Collections are built on placeholders in the UI mockup and are part of the agreed plan ([docs/COLLECTIONS_PLAN.md](../docs/COLLECTIONS_PLAN.md)).
 
 - On New chat, select **HR questions** and ask about "leave" for an answer from the collection.
 - Ask the same collection about "safety" to see the not-covered response and **Search all documents**.

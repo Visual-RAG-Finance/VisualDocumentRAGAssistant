@@ -34,7 +34,7 @@
         <mxCell id="backend" value="FastAPI backend (API process)" style="swimlane;startSize=30;html=1;fontSize=16;fontStyle=1;align=left;spacingLeft=10;fillColor=#dae8fc;strokeColor=#6c8ebf;swimlaneFillColor=#ffffff;collapsible=0;" vertex="1" parent="server">
           <mxGeometry x="220" y="140" width="704" height="390" as="geometry" />
         </mxCell>
-        <mxCell id="routers" value="&lt;b&gt;api/ routers&lt;/b&gt;&lt;br&gt;&lt;small&gt;validate input · check role · call services · documents, chat, admin&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="backend">
+        <mxCell id="routers" value="&lt;b&gt;api/ routers&lt;/b&gt;&lt;br&gt;&lt;small&gt;validate input · check role · call services · documents, collections, chat, admin&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="backend">
           <mxGeometry x="16" y="44" width="672" height="56" as="geometry" />
         </mxCell>
         <mxCell id="auth" value="&lt;b&gt;auth/&lt;/b&gt;&lt;br&gt;&lt;small&gt;verify JWT issuer, audience, expiry · read roles&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="backend">
@@ -64,7 +64,7 @@
         <mxCell id="redis" value="&lt;b&gt;Redis&lt;/b&gt;&lt;br&gt;&lt;small&gt;RQ queue&lt;/small&gt;" style="shape=cylinder3;boundedLbl=1;size=10;whiteSpace=wrap;html=1;fontSize=16;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="server">
           <mxGeometry x="244" y="580" width="120" height="90" as="geometry" />
         </mxCell>
-        <mxCell id="pg" value="&lt;b&gt;PostgreSQL 17 + pgvector&lt;/b&gt;&lt;br&gt;&lt;small&gt;users · documents · chunks · vectors · chats&lt;/small&gt;" style="shape=cylinder3;boundedLbl=1;size=10;whiteSpace=wrap;html=1;fontSize=16;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="server">
+        <mxCell id="pg" value="&lt;b&gt;PostgreSQL 17 + pgvector&lt;/b&gt;&lt;br&gt;&lt;small&gt;users · documents · collections · chunks · vectors · chats&lt;/small&gt;" style="shape=cylinder3;boundedLbl=1;size=10;whiteSpace=wrap;html=1;fontSize=16;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="server">
           <mxGeometry x="442" y="580" width="260" height="90" as="geometry" />
         </mxCell>
         <mxCell id="files" value="&lt;b&gt;File storage&lt;/b&gt;&lt;br&gt;&lt;small&gt;PDFs · page PNGs · crops&lt;/small&gt;" style="shape=cylinder3;boundedLbl=1;size=10;whiteSpace=wrap;html=1;fontSize=16;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="server">

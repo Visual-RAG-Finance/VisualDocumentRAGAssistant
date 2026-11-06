@@ -1,6 +1,6 @@
 # Collections Plan
 
-**Status:** Proposed, and built in the UI on placeholder APIs at the project owner's request. The team must agree this before any backend work, because it changes the scope, data model, and home screen ([AGENTS.md](../AGENTS.md) §5).
+**Status:** Agreed. Integrated into the core architecture, data model ([TECH_STACK.md](TECH_STACK.md) §4, [DATABASE.md](me/DATABASE.md)), and API contract ([API_CONTRACT.md](API_CONTRACT.md)). Included in the initial database schema from day one (no retrofit migration needed).
 
 **In one sentence:** the New chat screen lets users ask straight away across all their documents, or first choose a personal collection of documents to search in.
 
@@ -152,7 +152,7 @@ The first steps are UI only, on placeholder APIs, like the rest of this stage.
 
 | Step | Work | Finished when |
 | :--- | :--- | :------------ |
-| C0 | Team agreement, then update [PLAN.md](PLAN.md), [DESIGN.md](DESIGN.md), [TECH_STACK.md](TECH_STACK.md), and [API_CONTRACT.md](API_CONTRACT.md) | **Not done.** The proposal notes in those files become final decisions |
+| C0 | Team agreement, then update [PLAN.md](PLAN.md), [DESIGN.md](DESIGN.md), [TECH_STACK.md](TECH_STACK.md), and [API_CONTRACT.md](API_CONTRACT.md) | **Done.** Core documentation files updated with finalized collection decisions |
 | C1 | Add prototype frames for the screens in §4 | **Not done.** The team can review them |
 | C2 | Placeholder APIs and types | Done |
 | C3 | Start screen and grouped sidebar | Done |

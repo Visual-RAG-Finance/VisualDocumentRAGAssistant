@@ -4,7 +4,7 @@ Design decisions for the web interface. The visual prototype lives in FigCraft (
 
 Scope: Prototype 1 (English annual reports and financial statements), **light theme only**, responsive from phone to desktop. Prototype quality, not production polish. The final system must support English questions about Khmer PDFs and Khmer questions about English PDFs; Khmer interface translation has not been decided.
 
-**Proposed, pending team agreement:** collection cards on the New chat screen, and sidebar chats grouped by collection in place of Recent. Chat stays home (principle 2). This is built on placeholders, with no prototype frames yet. See [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md).
+**Collections:** collection cards on the New chat screen, and sidebar chats grouped by collection in place of Recent. Chat stays home (principle 2). See [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md).
 
 ## 1. Principles
 

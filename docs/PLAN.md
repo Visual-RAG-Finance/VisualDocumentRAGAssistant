@@ -45,7 +45,7 @@ Khmer and bilingual support are future deliverables; current development focuses
 - A simple web interface for uploading PDFs, asking questions, viewing answers, and inspecting referenced pages.
 - Evaluation using a prepared Finance question set: retrieval performance, answer correctness, financial numerical accuracy (value, currency, unit, and period), citation accuracy, and response time, comparing digital vs. scanned PDFs, text vs. tables/charts, calculations, and English/Khmer same-language and cross-language cases.
 - Multi-user collaboration features such as shared documents.
-- *Proposed, pending team agreement:* personal document collections that narrow what a chat searches, chosen on the New chat screen. See [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md).
+- Personal document collections that narrow what a chat searches (e.g. HR, Financials), chosen on the New chat screen. Included directly in initial database design and retrieval scoping. See [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md).
 
 ### Out of scope
 

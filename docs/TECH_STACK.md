@@ -152,8 +152,25 @@ sequenceDiagram
 | `conversations` | id, user_id, title, created_at |
 | `messages` | id, conversation_id, role, content, evidence_status (`grounded` / `not_covered`) |
 | `citations` | id, message_id, chunk_id (nullable), document_name, page_number |
+| `collections` | id, owner_id, name, created_at, updated_at |
+| `collection_documents` | collection_id, document_id |
 
-*Proposed, pending team agreement:* `collections` and `collection_documents` tables, and `conversations.collection_id`. See [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md) §6.
+Collections and `conversations.collection_id` are included directly in the initial schema from day one (see [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md) and detailed schema in [DATABASE.md](me/DATABASE.md)), scoping retrieval without requiring a separate migration later.
+
+```mermaid
+erDiagram
+    users ||--o{ documents : owns
+    users ||--o{ collections : owns
+    users ||--o{ conversations : has
+    collections ||--o{ collection_documents : contains
+    documents ||--o{ collection_documents : categorized_in
+    collections |o--o{ conversations : "scopes (optional)"
+    documents ||--o{ pages : contains
+    pages ||--o{ chunks : contains
+    conversations ||--o{ messages : contains
+    messages ||--o{ citations : cites
+    chunks |o--o{ citations : "source, NULL once deleted"
+```
 
 Retrieval access rule (always part of the search query):
 

@@ -1,0 +1,538 @@
+# Database Design
+
+**Project:** Finance Visual Document RAG Assistant
+**Status:** Agreed with Collections. Included in the initial database schema from day one without requiring a separate retrofit migration.
+**Database:** PostgreSQL 17 + pgvector, one database per company installation.
+**Based on:** [TECH_STACK.md](../TECH_STACK.md) §4, [API_CONTRACT.md](../API_CONTRACT.md) §9, [COLLECTIONS_PLAN.md](../COLLECTIONS_PLAN.md), and the deletion and access rules in [PLAN.md](../PLAN.md).
+
+**Testing so far:** the SQL in [§5](#5-full-schema) was run on an embedded test database (PGlite: PostgreSQL 18.6, pgvector 0.8.7). The access filter, constraints, collection isolation, and delete rules behaved as designed.
+
+## 1. Overview
+
+The database has nine tables in four groups:
+
+| Group | Tables | Holds |
+| :---- | :---- | :---- |
+| **People** | `users` | A local copy of each person's identity. Keycloak owns accounts and passwords |
+| **Documents** | `documents`, `pages`, `chunks` | PDF metadata, page records, searchable text, and vectors. The PDF and image files stay in file storage |
+| **Collections** | `collections`, `collection_documents` | Personal groupings (e.g. HR, Financials) to scope search and prevent context mixing |
+| **Chat** | `conversations`, `messages`, `citations` | Each user's private questions, answers, and sources, optionally scoped to a collection |
+
+```mermaid
+erDiagram
+    users ||--o{ documents : owns
+    users ||--o{ collections : owns
+    users ||--o{ conversations : has
+    collections ||--o{ collection_documents : contains
+    documents ||--o{ collection_documents : categorized_in
+    collections |o--o{ conversations : "scopes (optional)"
+    documents ||--o{ pages : contains
+    pages ||--o{ chunks : contains
+    conversations ||--o{ messages : contains
+    messages ||--o{ citations : cites
+    chunks |o--o{ citations : "source, NULL once deleted"
+
+    users {
+        uuid id PK
+        text idp_subject UK
+        text email
+        text display_name
+        text role "null if no role"
+        timestamptz last_login_at
+        timestamptz created_at
+    }
+    documents {
+        uuid id PK
+        uuid owner_id FK
+        text visibility "shared or private"
+        text filename
+        text storage_path UK
+        int page_count
+        text summary
+        text status
+        text stage
+        smallint progress
+        text error
+        timestamptz uploaded_at
+    }
+    pages {
+        uuid id PK
+        uuid document_id FK
+        int page_number
+        bool is_scanned
+        text image_path
+        real ocr_confidence
+    }
+    chunks {
+        uuid id PK
+        uuid document_id FK
+        int page_number FK
+        text kind "text, table, or figure"
+        text content
+        vector embedding "1024 dimensions"
+        tsvector tsv "generated from content"
+        text image_path
+        real bbox_x0
+        real bbox_y0
+        real bbox_x1
+        real bbox_y1
+    }
+    collections {
+        uuid id PK
+        uuid owner_id FK
+        varchar name "e.g. HR, Financial"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    collection_documents {
+        uuid collection_id PK, FK
+        uuid document_id PK, FK
+    }
+    conversations {
+        uuid id PK
+        uuid user_id FK
+        uuid collection_id FK "nullable: null = all documents"
+        varchar title "max 60 characters"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    messages {
+        uuid id PK
+        uuid conversation_id FK
+        text role "user or assistant"
+        text content
+        text evidence_status "assistant only"
+        uuid_array closest_document_ids
+        timestamptz created_at
+    }
+    citations {
+        uuid id PK
+        uuid message_id FK
+        uuid chunk_id FK "nullable"
+        smallint position
+        text document_name
+        int page_number
+    }
+```
+
+### Visual Scoping: How Collections Isolate Context
+
+This diagram illustrates how documents are organized into personal collections (e.g. HR vs. Financial) and how retrieval is strictly isolated during chat to prevent context contamination:
+
+```mermaid
+flowchart TD
+    subgraph StorageLayer["Document & Vector Storage (Processed Once)"]
+        D1["Doc 1: Benefits Policy (PDF)"] --> C1["Chunks & Embeddings (HR)"]
+        D2["Doc 2: Leave Policy (PDF)"] --> C2["Chunks & Embeddings (HR)"]
+        D3["Doc 3: Q3 Balance Sheet (PDF)"] --> C3["Chunks & Embeddings (Finance)"]
+        D4["Doc 4: Audit Report 2026 (PDF)"] --> C4["Chunks & Embeddings (Finance)"]
+    end
+
+    subgraph CollectionsLayer["Personal Collections (Grouping / Scoping)"]
+        ColHR["Collection: HR Policies"]
+        ColFin["Collection: Financial Reports"]
+    end
+
+    ColHR -.->|"collection_documents"| D1
+    ColHR -.->|"collection_documents"| D2
+
+    ColFin -.->|"collection_documents"| D3
+    ColFin -.->|"collection_documents"| D4
+
+    subgraph ChatLayer["Chat Queries & Scoped Retrieval"]
+        ChatHR["HR Scoped Chat<br/>(collection_id = HR)"]
+        ChatFin["Finance Scoped Chat<br/>(collection_id = Financial)"]
+        ChatAll["Global Chat<br/>(collection_id = NULL)"]
+    end
+
+    ChatHR ==>|"SQL Filter: HR Docs ONLY"| C1
+    ChatHR ==>|"SQL Filter: HR Docs ONLY"| C2
+
+    ChatFin ==>|"SQL Filter: Finance Docs ONLY"| C3
+    ChatFin ==>|"SQL Filter: Finance Docs ONLY"| C4
+
+    ChatAll -->|"Search All Accessible Docs"| C1
+    ChatAll -->|"Search All Accessible Docs"| C2
+    ChatAll -->|"Search All Accessible Docs"| C3
+    ChatAll -->|"Search All Accessible Docs"| C4
+```
+
+## 2. Tables
+
+### `users`
+
+Created or updated on sign-in from the verified token. There is no password column.
+
+| Column | Type | Rules | Purpose |
+| :---- | :---- | :---- | :---- |
+| `id` | uuid | Primary key | Internal user ID |
+| `idp_subject` | text | Required, unique | Keycloak `sub`, which links the two systems |
+| `email` | text | Required | Display and Admin list. Not unique, because Keycloak owns identity |
+| `display_name` | text | Required | Shown in the UI |
+| `role` | text | `employee`, `editor`, `admin`, or null | Role at last sign-in, for the Admin list only |
+| `last_login_at` | timestamptz | Optional | Sorts the Admin list |
+| `created_at` | timestamptz | Required | First sign-in |
+
+> **Security:** permission checks read the role from the verified token, never from this column.
+
+### `documents`
+
+| Column | Type | Rules | Purpose |
+| :---- | :---- | :---- | :---- |
+| `id` | uuid | Primary key | Document ID |
+| `owner_id` | uuid | Required, references `users` | Uploader. Used by the access rule |
+| `visibility` | text | `shared` or `private` | Used by the access rule |
+| `filename` | text | Required | Original name, for display only |
+| `storage_path` | text | Required, unique | File location relative to `STORAGE_DIR` |
+| `page_count` | integer | Above 0 once known | Null until counted |
+| `summary` | text | Required when `ready` | Shown in the not-covered response |
+| `status` | text | `uploaded`, `processing`, `ready`, `failed` | Only `ready` documents are searchable |
+| `stage` | text | `parsing`, `ocr`, `figures`, `embedding`, `summary`, or null | Current processing stage |
+| `progress` | smallint | 0 to 100, or null | Progress in the current stage |
+| `error` | text | Optional | Short and safe to show. Never contains document text |
+| `uploaded_at` | timestamptz | Required | Uploaded column in the UI |
+
+### `pages`
+
+| Column | Type | Rules | Purpose |
+| :---- | :---- | :---- | :---- |
+| `id` | uuid | Primary key | Page ID |
+| `document_id` | uuid | Required, cascades on delete | Parent document |
+| `page_number` | integer | From 1, unique per document | Citation target |
+| `is_scanned` | boolean | Required | True when the page has little or no text layer |
+| `image_path` | text | Optional | Rendered PNG. Null until rendered |
+| `ocr_confidence` | real | 0 to 1, or null | Set only for OCR pages. Useful in evaluation |
+
+### `chunks`
+
+The searchable pieces of a document. Every citation starts here.
+
+| Column | Type | Rules | Purpose |
+| :---- | :---- | :---- | :---- |
+| `id` | uuid | Primary key | The ID the LLM cites |
+| `document_id`, `page_number` | uuid, integer | Required, must match a row in `pages` | Keeps every chunk tied to a real page |
+| `kind` | text | `text`, `table`, or `figure` | Decides whether the VLM may be needed |
+| `content` | text | Required | Chunk text, or the figure description |
+| `embedding` | vector(1024) | Required | BGE-M3 vector for semantic search |
+| `tsv` | tsvector | Generated from `content` | Keyword search. Keeps itself up to date |
+| `image_path` | text | Optional | Cropped image for a table or figure |
+| `bbox_x0`, `bbox_y0`, `bbox_x1`, `bbox_y1` | real | All four or none, each 0 to 1 | Highlight area, as fractions of the page from the top-left corner |
+
+### `collections`
+
+Personal groupings created by employees to organize documents (e.g., "HR Policies", "2026 Audit") and scope chat queries.
+
+| Column | Type | Rules | Purpose |
+| :---- | :---- | :---- | :---- |
+| `id` | uuid | Primary key | Collection ID |
+| `owner_id` | uuid | Required, references `users` | Owner. Collections are personal and private |
+| `name` | varchar(60) | Required | Display name in start cards and sidebar |
+| `created_at` | timestamptz | Required | Creation time |
+| `updated_at` | timestamptz | Required | Sorts collections on the start screen |
+
+### `collection_documents`
+
+Join table linking documents to collections. A document only exists once in storage/embeddings, but can belong to multiple collections.
+
+| Column | Type | Rules | Purpose |
+| :---- | :---- | :---- | :---- |
+| `collection_id` | uuid | Primary key, cascades on delete | Target collection |
+| `document_id` | uuid | Primary key, cascades on delete | Linked document |
+
+### `conversations`
+
+| Column | Type | Rules | Purpose |
+| :---- | :---- | :---- | :---- |
+| `id` | uuid | Primary key | Conversation ID |
+| `user_id` | uuid | Required, references `users` | Owner. Admins get no exception |
+| `collection_id` | uuid | Optional, references `collections` | Scope. `NULL` means search across All Documents |
+| `title` | varchar(60) | Optional | From the first question. Null until then |
+| `created_at`, `updated_at` | timestamptz | Required | `updated_at` sorts the sidebar. The backend sets it when saving a message |
+
+### `messages`
+
+| Column | Type | Rules | Purpose |
+| :---- | :---- | :---- | :---- |
+| `id` | uuid | Primary key | Message ID |
+| `conversation_id` | uuid | Required, cascades on delete | Parent conversation |
+| `role` | text | `user` or `assistant` | Who wrote it |
+| `content` | text | Required | Question or finished answer. Partial answers are never saved |
+| `evidence_status` | text | Required for `assistant`, null for `user` | `grounded` or `not_covered` |
+| `closest_document_ids` | uuid[] | Defaults to empty | Closest documents for a not-covered reply |
+| `created_at` | timestamptz | Required | Message order |
+
+### `citations`
+
+| Column | Type | Rules | Purpose |
+| :---- | :---- | :---- | :---- |
+| `id` | uuid | Primary key | Citation ID |
+| `message_id` | uuid | Required, cascades on delete | The answer |
+| `chunk_id` | uuid | Set to null when the chunk is deleted | Source chunk. Null means the citation is unavailable |
+| `position` | smallint | From 1, unique per message | Number on the citation chip |
+| `document_name`, `page_number` | text, integer | Required | Copied when saved, so old answers can still name the source |
+
+## 3. Why it is designed this way
+
+| Decision | Reason |
+| :---- | :---- |
+| **UUID primary keys** | The API treats IDs as opaque strings, and random IDs don't reveal how many documents exist |
+| **`text` with `CHECK` instead of Postgres `ENUM`** | Simple to read, and values are easy to change in an Alembic migration |
+| **Chunks reference `pages` with two columns** | The database itself rejects a chunk on a page that doesn't exist, which protects citations |
+| **Four `bbox` columns** | The database can check the values. JSON would let bad shapes through |
+| **`tsv` as a generated column** | Keyword search can't drift out of sync with `content` |
+| **Many-to-many collections** | Documents are processed, embedded, and stored once. Collections are lightweight search filters |
+| **`conversations.collection_id` nullable** | Leaving it NULL defaults to searching "All Documents", preserving company-wide queries |
+| **`ON DELETE SET NULL` on `conversations.collection_id`** | Deleting a collection preserves chat history, automatically moving those chats to All Documents scope |
+| **No access columns copied onto `chunks`** | Search joins to `documents`, so `visibility` and `owner_id` have one source of truth |
+| **`document_name` copied onto `citations`** | Chat history must survive document deletion ([PLAN.md](../PLAN.md)) |
+| **Relative file paths** | Storage can move to a NAS or MinIO without rewriting rows |
+| **Paths built from the document ID** | For example `documents/{id}/original.pdf`. An uploaded filename never reaches the disk path, which blocks path tricks |
+| **`ON DELETE RESTRICT` on users** | The product has no delete-user feature, so this prevents silently losing documents or chats |
+
+## 4. How the project rules are enforced
+
+### Access control & Collection Scoping
+
+Every retrieval query must enforce document access control in SQL ([AGENTS.md](../AGENTS.md) §3). When a conversation is scoped to a collection, the collection filter narrows down the results without compromising access rules:
+
+#### Global Search (All Documents: `conversation.collection_id IS NULL`):
+```sql
+WHERE d.status = 'ready'
+  AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
+```
+
+#### Scoped Search (Specific Collection: `conversation.collection_id = :collection_id`):
+```sql
+WHERE d.status = 'ready'
+  AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
+  AND d.id IN (
+      SELECT cd.document_id 
+      FROM collection_documents cd 
+      WHERE cd.collection_id = :collection_id
+  )
+```
+
+**Vector search with pgvector (Iterative scan enabled):**
+```sql
+BEGIN;
+SET LOCAL hnsw.ef_search = 100;
+SET LOCAL hnsw.iterative_scan = relaxed_order;
+
+SELECT c.id, c.document_id, c.page_number, c.kind, c.content
+FROM chunks c
+JOIN documents d ON d.id = c.document_id
+WHERE d.status = 'ready'
+  AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
+  AND (:collection_id::uuid IS NULL OR d.id IN (
+      SELECT cd.document_id FROM collection_documents cd WHERE cd.collection_id = :collection_id
+  ))
+ORDER BY c.embedding <=> :query_embedding
+LIMIT :top_k_retrieve;
+COMMIT;
+```
+
+**Keyword search:**
+```sql
+SELECT c.id, ts_rank_cd(c.tsv, q) AS rank
+FROM chunks c
+JOIN documents d ON d.id = c.document_id,
+     websearch_to_tsquery('english', :question) AS q
+WHERE d.status = 'ready'
+  AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
+  AND (:collection_id::uuid IS NULL OR d.id IN (
+      SELECT cd.document_id FROM collection_documents cd WHERE cd.collection_id = :collection_id
+  ))
+  AND c.tsv @@ q
+ORDER BY rank DESC
+LIMIT :top_k_retrieve;
+```
+
+### Citations
+
+The LLM returns chunk IDs. The backend keeps only IDs that were retrieved for this question, then builds each `citations` row from that chunk's metadata. Nothing is parsed from model text.
+
+When reading a citation, `available` is `chunk_id IS NOT NULL`. If it's available, `document_id`, `kind`, `bbox`, and the rest come from the chunk and its document.
+
+### Not-covered response
+
+When evidence is below `MIN_RELEVANCE_SCORE` or the model replies `NOT_COVERED`, the answer is saved with `evidence_status = 'not_covered'` and `closest_document_ids`.
+
+```sql
+SELECT d.id, d.filename, d.summary, d.visibility
+FROM documents d
+WHERE d.id = ANY(:closest_document_ids)
+  AND d.status = 'ready'
+  AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
+  AND (:collection_id::uuid IS NULL OR d.id IN (
+      SELECT cd.document_id FROM collection_documents cd WHERE cd.collection_id = :collection_id
+  ));
+```
+
+### Deleting
+
+| Action | What happens |
+| :---- | :---- |
+| **Delete a document** | Its `pages`, `chunks`, and `collection_documents` links are removed. `citations.chunk_id` becomes null. Messages stay, citations show unavailable |
+| **Delete a collection** | Its `collection_documents` links are deleted. `conversations.collection_id` sets to `NULL`. Documents and chat history remain intact |
+| **Delete a conversation** | Its `messages` and `citations` are removed. Collections and documents are untouched |
+| **Delete during processing** | The next database write fails foreign keys, stopping worker file/row creation |
+| **Retry a failed job** | Deletes the document's `pages` (which cascades to `chunks`), then reprocesses cleanly |
+
+## 5. Full schema
+
+```sql
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE users (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    idp_subject    text NOT NULL UNIQUE,
+    email          text NOT NULL,
+    display_name   text NOT NULL,
+    role           text CHECK (role IN ('employee', 'editor', 'admin')),
+    last_login_at  timestamptz,
+    created_at     timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE documents (
+    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id      uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
+    visibility    text NOT NULL CHECK (visibility IN ('shared', 'private')),
+    filename      text NOT NULL,
+    storage_path  text NOT NULL UNIQUE,
+    page_count    integer CHECK (page_count > 0),
+    summary       text,
+    status        text NOT NULL DEFAULT 'uploaded'
+                  CHECK (status IN ('uploaded', 'processing', 'ready', 'failed')),
+    stage         text CHECK (stage IN ('parsing', 'ocr', 'figures', 'embedding', 'summary')),
+    progress      smallint CHECK (progress BETWEEN 0 AND 100),
+    error         text,
+    uploaded_at   timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ready_documents_are_complete
+        CHECK (status <> 'ready' OR (page_count IS NOT NULL AND summary IS NOT NULL))
+);
+
+CREATE TABLE pages (
+    id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    document_id     uuid NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
+    page_number     integer NOT NULL CHECK (page_number >= 1),
+    is_scanned      boolean NOT NULL DEFAULT false,
+    image_path      text,
+    ocr_confidence  real CHECK (ocr_confidence BETWEEN 0 AND 1),
+    UNIQUE (document_id, page_number)
+);
+
+CREATE TABLE chunks (
+    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    document_id  uuid NOT NULL,
+    page_number  integer NOT NULL,
+    kind         text NOT NULL CHECK (kind IN ('text', 'table', 'figure')),
+    content      text NOT NULL,
+    embedding    vector(1024) NOT NULL,
+    tsv          tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED,
+    image_path   text,
+    bbox_x0      real,
+    bbox_y0      real,
+    bbox_x1      real,
+    bbox_y1      real,
+    FOREIGN KEY (document_id, page_number)
+        REFERENCES pages (document_id, page_number) ON DELETE CASCADE,
+    CONSTRAINT bbox_is_complete_and_valid CHECK (
+        num_nonnulls(bbox_x0, bbox_y0, bbox_x1, bbox_y1) = 0
+        OR (num_nonnulls(bbox_x0, bbox_y0, bbox_x1, bbox_y1) = 4
+            AND 0 <= bbox_x0 AND bbox_x0 < bbox_x1 AND bbox_x1 <= 1
+            AND 0 <= bbox_y0 AND bbox_y0 < bbox_y1 AND bbox_y1 <= 1)
+    )
+);
+
+CREATE TABLE collections (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id    uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
+    name        varchar(60) NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (owner_id, name)
+);
+
+CREATE TABLE collection_documents (
+    collection_id  uuid NOT NULL REFERENCES collections (id) ON DELETE CASCADE,
+    document_id    uuid NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
+    PRIMARY KEY (collection_id, document_id)
+);
+
+CREATE TABLE conversations (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id        uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
+    collection_id  uuid REFERENCES collections (id) ON DELETE SET NULL,
+    title          varchar(60),
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    updated_at     timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE messages (
+    id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    conversation_id       uuid NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+    role                  text NOT NULL CHECK (role IN ('user', 'assistant')),
+    content               text NOT NULL,
+    evidence_status       text CHECK (evidence_status IN ('grounded', 'not_covered')),
+    closest_document_ids  uuid[] NOT NULL DEFAULT '{}',
+    created_at            timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT evidence_status_matches_role CHECK (
+        (role = 'user' AND evidence_status IS NULL)
+        OR (role = 'assistant' AND evidence_status IS NOT NULL)
+    )
+);
+
+CREATE TABLE citations (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    message_id     uuid NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
+    chunk_id       uuid REFERENCES chunks (id) ON DELETE SET NULL,
+    position       smallint NOT NULL CHECK (position >= 1),
+    document_name  text NOT NULL,
+    page_number    integer NOT NULL CHECK (page_number >= 1),
+    UNIQUE (message_id, position)
+);
+
+-- Lists and lookups
+CREATE INDEX documents_owner_idx ON documents (owner_id);
+CREATE INDEX documents_uploaded_idx ON documents (uploaded_at DESC);
+CREATE INDEX collections_owner_idx ON collections (owner_id);
+CREATE INDEX collection_documents_doc_idx ON collection_documents (document_id);
+CREATE INDEX conversations_user_idx ON conversations (user_id, updated_at DESC);
+CREATE INDEX conversations_collection_idx ON conversations (collection_id);
+CREATE INDEX messages_conversation_idx ON messages (conversation_id, created_at);
+CREATE INDEX users_last_login_idx ON users (last_login_at DESC NULLS LAST);
+
+-- Search
+CREATE INDEX chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops);
+CREATE INDEX chunks_tsv_idx ON chunks USING gin (tsv);
+
+-- Keeps deletion fast
+CREATE INDEX chunks_page_idx ON chunks (document_id, page_number);
+CREATE INDEX citations_chunk_idx ON citations (chunk_id);
+```
+
+## 6. Build order
+
+Because collections are agreed from the start, there is no need to retrofit them later through a disruptive migration:
+
+| Migration | Milestone | Tables | Enables |
+| :---- | :---- | :---- | :---- |
+| 1 | M2 | `vector` extension, `users`, `documents`, `pages`, `collections`, `collection_documents` | Sign-in records, upload, status, page metadata, organizing documents into HR, Financial, etc. |
+| 2 | M3 | `chunks`, `conversations`, `messages`, `citations` | Vector/hybrid search, chat scoped to collections, saved answers, citations |
+
+## 7. Differences from previous draft
+
+| Item | Status |
+| :---- | :---- |
+| `collections`, `collection_documents`, `conversations.collection_id` | **Included.** Enables clean document segregation (HR, Finance) and scoped retrieval |
+| Chunks referencing `pages` with two columns | Included to ensure citation page consistency |
+| `chunks.bbox` split into four columns | Included with validation checks |
+| Khmer keyword search | Not included yet. Phase 2 needs a dictionary/segmenter change ([TECH_STACK.md](../TECH_STACK.md) §7) |
+
+## 8. Required tests
+
+- **Access & Scope Filter:** vector and keyword search in a collection only retrieve documents within that collection, and never another user's private documents.
+- **Iterative Search Scan:** a user with a few private documents in a collection among many shared ones still gets full `top_k_retrieve` hits.
+- **Collection Deletion:** deleting a collection deletes links in `collection_documents` and sets `conversations.collection_id` to NULL, keeping documents and chats intact.
+- **Document Deletion:** deleting a document cleans up `collection_documents`, `pages`, and `chunks`.
+- **Citations:** citation to a non-retrieved chunk is dropped; citations remain legible if documents are deleted.

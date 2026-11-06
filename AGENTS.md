@@ -101,7 +101,7 @@ cd backend && uv run ruff check . && uv run ruff format .
 
 ## 7. Open decisions (ask before implementing)
 
-- **Collections:** proposed personal document collections on the New chat screen, in [docs/COLLECTIONS_PLAN.md](docs/COLLECTIONS_PLAN.md). The UI is built on placeholders. Don't start backend work until the team agrees.
+- **Collections (agreed):** Personal document collections to scope search, in [docs/COLLECTIONS_PLAN.md](docs/COLLECTIONS_PLAN.md). Included in initial database schema ([docs/me/DATABASE.md](docs/me/DATABASE.md)).
 - **Python version:** 3.12 recommended, pending team confirmation.
 - **File formats:** PDF only for the prototype (to be confirmed).
 - **Evaluation targets:** pass thresholds for retrieval, correctness, citation accuracy, and latency are not set yet.
