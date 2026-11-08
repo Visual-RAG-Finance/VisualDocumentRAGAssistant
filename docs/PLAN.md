@@ -97,8 +97,47 @@ The project started on September 30, 2026. A fully completed system is delivered
 
 By March 31, 2027, the deliverables include a bilingual English/Khmer system, an evaluation report, and documented strengths and limitations for financial text, tables, charts, and scanned pages.
 
-## Questions for me
+## Open decisions resolved (SCRUM-14 close-out)
 
-1. **Evaluation targets.** No numbers are given for what counts as good enough on retrieval, correctness, citation accuracy, or response time. How big should the question set be, which visual-content cases are "selected", and what results mean the evaluation passes?
-2. **Additional financial PDFs.** Should later stages support types beyond annual reports and financial statements, such as invoices?
-3. **Interface language.** Must the final product's menus and buttons also be translated into Khmer?
+### 1. Evaluation targets
+
+The evaluation set for Prototype 1 (English) has **30 questions** drawn from 3 real English annual reports or financial statements. Questions are split across four types:
+
+| Type | Count | Examples |
+| :---- | :---- | :---- |
+| Figure lookup | 8 | "What was total revenue in FY2024?" |
+| Explanation | 7 | "Why did operating profit fall in Q3?" |
+| Cross-period comparison | 7 | "How did net assets change from 2023 to 2024?" |
+| Calculation | 8 | "What is the year-on-year growth rate of revenue from 2023 to 2024?" |
+
+Visual content cases (tables, charts, scanned figures) must cover **at least 8 questions** in the set so the VLM path is exercised.
+
+Pass thresholds for Prototype 1:
+
+| Metric | How measured | Pass threshold |
+| :---- | :---- | :---- |
+| Retrieval Recall@5 | Fraction of questions where the gold chunk is in the top 5 | ≥ 0.80 |
+| Answer correctness | Manual binary score (correct / incorrect) on the 30 questions | ≥ 0.70 |
+| Numerical accuracy | Correct value + unit + reporting period in the answer | ≥ 0.70 (of numerical questions) |
+| Citation accuracy | Fraction of citations pointing to the correct document + page | ≥ 0.90 |
+| p95 response time | 95th-percentile end-to-end time, single user, text-only question | ≤ 15 s |
+
+Thresholds are **starting targets** to be validated on the first evaluation run. If the system misses a threshold by a small margin, the team will document it and adjust at M4. `MIN_RELEVANCE_SCORE` (currently `0.3` in `.env.example`) must be tuned on the evaluation set before the M3 demo.
+
+### 2. Additional financial PDF types
+
+**Decision: PDF only, annual reports and financial statements only, for the entire capstone.**
+
+Invoices, receipts, and other financial document types are out of scope for both Prototype 1 and Prototype 2. The team will not add support for them unless a supervisor explicitly asks for it. This decision removes ambiguity and focuses the evaluation on the agreed document types.
+
+### 3. Interface language
+
+**Decision: English only for Prototype 1 and Prototype 2 UI.**
+
+Menus, buttons, labels, and system messages stay in English through the entire capstone. Cross-language capability means the system answers Khmer questions about English PDFs (and vice versa) in the question's language — it does not mean the navigation is translated into Khmer. If a company deploying Prototype 2 needs a Khmer UI, that is a post-capstone customisation.
+
+### 4. Python version
+
+**Decision: Python 3.12.**
+
+All six members use Python 3.12. `pyproject.toml` already pins `requires-python = ">=3.12,<3.13"`. Python 3.13+ is excluded until every ML dependency (Docling, Sentence Transformers, PyMuPDF) ships wheels for it.
