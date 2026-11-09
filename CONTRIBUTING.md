@@ -131,7 +131,7 @@ git branch -d feat/frontend-delete-chat
 
 ## 4. PR checklist
 
-Copy this into the PR description:
+GitHub pre-fills this from `.github/pull_request_template.md` when you open a PR (or copy it manually if needed):
 
 ```markdown
 ## What changed
@@ -143,9 +143,13 @@ Copy this into the PR description:
 ## Notes (placeholders, known gaps)
 -
 
+## Reviewer(s)
+- @
+
 ## Checklist
 - [ ] PR base is `develop`
 - [ ] Synced with latest `develop`
+- [ ] At least one teammate requested as reviewer
 - [ ] Tests added/updated and `uv run pytest` passes (backend changes)
 - [ ] `uv run ruff check` passes (backend changes)
 - [ ] Docs in `docs/` updated if a decision changed
