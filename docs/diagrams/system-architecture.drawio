@@ -204,6 +204,9 @@
         <mxCell id="i_n1" parent="i_l2" style="shape=note;size=16;whiteSpace=wrap;html=1;fontSize=14;align=left;spacingLeft=8;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;b&gt;Why a queue&lt;/b&gt;&lt;br&gt;The handler does no parsing, so heavy work never blocks questions. Shared uploads need the editor or admin role." vertex="1">
           <mxGeometry height="90" width="550" x="720" y="20" as="geometry" />
         </mxCell>
+        <mxCell id="i_retry" parent="i_l2" style="rounded=1;whiteSpace=wrap;html=1;fontSize=14;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;Authorize retry&lt;/b&gt;&lt;br&gt;&lt;small&gt;Token + permission; failed only (409 otherwise).&lt;br&gt;When valid: enqueue job, return 202.&lt;/small&gt;" vertex="1">
+          <mxGeometry height="50" width="360" x="120" y="130" as="geometry" />
+        </mxCell>
         <mxCell id="i_e2" edge="1" parent="i_l2" source="i_a1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=14;fontColor=#B20000;labelBackgroundColor=default;defaultLabelBackgroundColor=page;verticalAlign=bottom;labelPlacement=auto;" target="i_rej" value="No">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
@@ -267,7 +270,7 @@
         <mxCell id="i_r" parent="i_l5" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;Status ready&lt;/b&gt;&lt;br&gt;&lt;small&gt;now searchable&lt;/small&gt;" vertex="1">
           <mxGeometry height="90" width="150" x="520" y="20" as="geometry" />
         </mxCell>
-        <mxCell id="i_n2" parent="i_l5" style="shape=note;size=16;whiteSpace=wrap;html=1;fontSize=14;align=left;spacingLeft=8;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;b&gt;Progress&lt;/b&gt;&lt;br&gt;The Documents page polls every 3 s: parsing, ocr, figures, embedding, summary. Deleting during processing stops the job, and no data is recreated." vertex="1">
+        <mxCell id="i_n2" parent="i_l5" style="shape=note;size=16;whiteSpace=wrap;html=1;fontSize=14;align=left;spacingLeft=8;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;b&gt;Progress and deletion&lt;/b&gt;&lt;br&gt;Poll every 3 s for progress. Planned deletion: application/worker cancellation checks and coordinated file cleanup must prevent recreated data. Foreign keys protect rows, not files." vertex="1">
           <mxGeometry height="90" width="550" x="720" y="20" as="geometry" />
         </mxCell>
         <mxCell id="i_legend" parent="1" style="text;html=1;fontSize=14;align=left;verticalAlign=middle;whiteSpace=wrap;" value="Blue: CPU or in-process step · Orange: GPU model call · Green: stored or finished · Red: error · Yellow: decision or note · Dashed line: queued job" vertex="1">
@@ -288,7 +291,10 @@
         <mxCell id="i_e13" edge="1" parent="1" source="i_d" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=14;fontColor=#B20000;exitX=0;exitY=0.5;entryX=1;entryY=0.5;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;" target="i_f" value="No">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="i_e14" edge="1" parent="1" source="i_f" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=14;dashed=1;exitX=0.5;exitY=0;entryX=0;entryY=0.5;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;" target="i_q" value="POST /retry">
+        <mxCell id="i_e14" edge="1" parent="1" source="i_f" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=14;exitX=0.5;exitY=0;entryX=0.208333;entryY=1;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;" target="i_retry" value="POST /retry">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="i_e15" edge="1" parent="1" source="i_retry" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=14;dashed=1;exitX=1;exitY=0.5;entryX=0.15;entryY=0;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" target="i_q" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>

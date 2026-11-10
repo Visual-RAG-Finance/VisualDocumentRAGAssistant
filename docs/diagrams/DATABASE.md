@@ -374,11 +374,13 @@ WHERE d.id = ANY(:closest_document_ids)
 
 | Action | What happens |
 | :---- | :---- |
-| **Delete a document** | Its `pages`, `chunks`, and `collection_documents` links are removed. `citations.chunk_id` becomes null. Messages stay, citations show unavailable |
+| **Delete a document** | Database cascades remove its `pages`, `chunks`, and `collection_documents` links; `citations.chunk_id` becomes null. The application removes the PDF and derived files through `storage/`. Messages stay, citations show unavailable |
 | **Delete a collection** | Its `collection_documents` links are deleted. `conversations.collection_id` sets to `NULL`. Documents and chat history remain intact |
 | **Delete a conversation** | Its `messages` and `citations` are removed. Collections and documents are untouched |
-| **Delete during processing** | The next database write fails foreign keys, stopping worker file/row creation |
-| **Retry a failed job** | Deletes the document's `pages` (which cascades to `chunks`), then reprocesses cleanly |
+| **Delete during processing** | Planned application/worker behavior: cancel queued or running work, detect cancellation or a missing document, and coordinate file cleanup so processing cannot recreate deleted data. Foreign keys alone do not stop a worker or filesystem writes |
+| **Retry a failed job** | FastAPI verifies the token, document retry permission, and `failed` status (`409` otherwise) before queueing reprocessing (`202`). The worker deletes the document's `pages` (which cascades to `chunks`), then rebuilds them |
+
+These are target requirements; cancellation and file cleanup are not implemented yet. The `jobs/` worker must check cancellation or a missing document before processing stages and before publishing results. The application and worker must coordinate deletion with in-flight writes and clean up partial or late-created files; a single existence check cannot prevent a delete/write race. `storage/` removes the original PDF and derived images on deletion, and removes stale derived files before retrying while retaining the original PDF. Database cascades only manage related rows: a write may fail a foreign key, while an update of a deleted document may simply affect zero rows. Neither outcome cancels the job or removes files. The coordination mechanism and its concurrency tests belong to the ingestion/deletion implementation, beyond the backend skeleton.
 
 ## 5. Full schema
 

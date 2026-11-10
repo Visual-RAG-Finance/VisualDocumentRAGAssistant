@@ -182,7 +182,7 @@ WHERE d.status = 'ready'
   ))
 ```
 
-Deleting a document cascades to `pages` and `chunks` and removes files from storage. `citations.chunk_id` is set to NULL, so old answers stay visible and the UI shows the citation as **unavailable** — matching the deletion rules in PLAN.md. This also applies when an editor deletes a shared document that other employees had cited.
+Deleting a document cascades to its dependent database rows (`pages`, `chunks`, and `collection_documents`). The application separately removes the PDF and derived files through `storage/`; database cascades cannot remove files or cancel worker jobs. During processing, application/worker cancellation checks and coordinated cleanup must prevent late writes from recreating deleted data (planned behavior; see [DATABASE.md — Deleting](diagrams/DATABASE.md#deleting)). `citations.chunk_id` is set to NULL, so old answers stay visible and the UI shows the citation as **unavailable** — matching the deletion rules in PLAN.md. This also applies when an editor deletes a shared document that other employees had cited.
 
 ---
 
