@@ -1,9 +1,17 @@
 # Database Design
 
-**Project:** Finance Visual Document RAG Assistant
-**Status:** Agreed with Collections. Included in the initial database schema from day one without requiring a separate retrofit migration.
-**Database:** PostgreSQL 17 + pgvector, one database per company installation.
-**Based on:** [TECH_STACK.md](../TECH_STACK.md) §4, [API_CONTRACT.md](../API_CONTRACT.md) §9, [COLLECTIONS_PLAN.md](../COLLECTIONS_PLAN.md), and the deletion and access rules in [PLAN.md](../PLAN.md).
+**Project:** Finance Visual Document RAG Assistant  
+**Status:** Agreed with Collections. Included in the initial database schema from day one without requiring a separate retrofit migration.  
+**Database:** PostgreSQL 17 + pgvector, one database per company installation.  
+**Based on:** [TECH_STACK.md](../TECH_STACK.md) §4, [API_CONTRACT.md](../API_CONTRACT.md) §9, [COLLECTIONS_PLAN.md](../COLLECTIONS_PLAN.md), and the deletion and access rules in [PLAN.md](../PLAN.md).  
+**Review Guide & Defense Rationale:** [DATABASE_REVIEW_GUIDE.md](../DATABASE_REVIEW_GUIDE.md) (SCRUM-73).
+
+> **SCRUM Subtask Coverage:**
+> - **SCRUM-69 (Draw ERD):** [§1 Overview](#1-overview) (Complete Mermaid ERD & visual collection scoping flowchart)
+> - **SCRUM-70 (Define Database Structure):** [§2 Tables](#2-tables) & [§5 Full Schema](#5-full-schema) (9 tables, PKs, composite FKs, CHECK constraints, indexes, pgvector)
+> - **SCRUM-71 (Design Visibility/Owner Columns):** [§4 Access Control & Collection Scoping](#access-control--collection-scoping) (ownership, visibility, SQL access filter rules)
+> - **SCRUM-72 (Design Deletion Cascade Rules):** [§4 Deleting](#deleting) & [§3 Rationale](#3-why-it-is-designed-this-way) (cascade matrix, citation preservation)
+> - **SCRUM-73 (Team Review):** [DATABASE_REVIEW_GUIDE.md](../DATABASE_REVIEW_GUIDE.md) (defense rationale, trade-offs, Q&A prep, and sign-off checklist)
 
 **Testing so far:** the SQL in [§5](#5-full-schema) was run on an embedded test database (PGlite: PostgreSQL 18.6, pgvector 0.8.7). The access filter, constraints, collection isolation, and delete rules behaved as designed.
 

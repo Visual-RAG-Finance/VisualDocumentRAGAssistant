@@ -155,7 +155,7 @@ sequenceDiagram
 | `collections` | id, owner_id, name, created_at, updated_at |
 | `collection_documents` | collection_id, document_id |
 
-Collections and `conversations.collection_id` are included directly in the initial schema from day one (see [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md) and detailed schema in [DATABASE.md](me/DATABASE.md)), scoping retrieval without requiring a separate migration later.
+Collections and `conversations.collection_id` are included directly in the initial schema from day one (see [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md) and detailed schema in [DATABASE.md](diagrams/DATABASE.md)), scoping retrieval without requiring a separate migration later.
 
 ```mermaid
 erDiagram
