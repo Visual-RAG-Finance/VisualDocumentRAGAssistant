@@ -118,11 +118,12 @@ sequenceDiagram
 
     U->>F: Ask question
     F->>A: POST /conversations/{id}/messages
-    A->>R: search(question, user)
-    R->>D: vector top 20 + keyword top 20<br/>WHERE shared OR owner = user
+    A->>A: verify token, input, conversation and selected collection ownership
+    A->>R: search(question, user, collection_id)
+    R->>D: vector top 20 + keyword top 20<br/>ready + shared/own + selected collection, if any
     R->>R: merge (RRF) → rerank → top 5
     opt best score below MIN_RELEVANCE_SCORE
-        A-->>F: not-covered response + closest documents' summaries (stop here)
+        A-->>F: not-covered response + closest documents' summaries within the same scope (stop here)
     end
     alt a top hit is a figure / table / scanned page
         A->>V: cropped image + question
@@ -132,8 +133,10 @@ sequenceDiagram
     L-->>F: streamed tokens (SSE)
     A->>A: keep only citations that match retrieved chunks
     A->>D: save message + citations
-    A-->>F: final citations, or not-covered response if the model replied NOT_COVERED
+    A-->>F: final citations, or not-covered response with same-scope suggestions if the model replied NOT_COVERED
 ```
+
+FastAPI validates conversation and collection ownership before saving the question or retrieving evidence. Both search branches and closest-document suggestions enforce the same SQL scope: ready documents, shared or owned by the signed-in user, and membership in the selected collection when set. Collection membership never overrides document access; an unscoped conversation removes only the collection restriction.
 
 ### 1.4 Where each step runs
 

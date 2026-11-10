@@ -117,7 +117,7 @@ erDiagram
 
 ### Visual Scoping: How Collections Isolate Context
 
-This diagram illustrates how documents are organized into personal collections (e.g. HR vs. Financial) and how retrieval is strictly isolated during chat to prevent context contamination:
+This diagram illustrates how documents are organized into personal collections (e.g. HR vs. Financial). Every search includes only ready documents that are shared or owned by the signed-in user. A selected collection adds a membership filter; it never grants access to a document. FastAPI first verifies ownership of the conversation and any selected collection. The same scope applies to closest-document suggestions in a not-covered response:
 
 ```mermaid
 flowchart TD
@@ -140,9 +140,9 @@ flowchart TD
     ColFin -.->|"collection_documents"| D4
 
     subgraph ChatLayer["Chat Queries & Scoped Retrieval"]
-        ChatHR["HR Scoped Chat<br/>(collection_id = HR)"]
-        ChatFin["Finance Scoped Chat<br/>(collection_id = Financial)"]
-        ChatAll["Global Chat<br/>(collection_id = NULL)"]
+        ChatHR["HR Scoped Chat<br/>ready + shared/own<br/>(collection_id = HR)"]
+        ChatFin["Finance Scoped Chat<br/>ready + shared/own<br/>(collection_id = Financial)"]
+        ChatAll["Global Chat<br/>ready + shared/own<br/>(collection_id = NULL)"]
     end
 
     ChatHR ==>|"SQL Filter: HR Docs ONLY"| C1
@@ -293,7 +293,9 @@ Join table linking documents to collections. A document only exists once in stor
 
 ### Access control & Collection Scoping
 
-Every retrieval query must enforce document access control in SQL ([AGENTS.md](../AGENTS.md) §3). When a conversation is scoped to a collection, the collection filter narrows down the results without compromising access rules:
+Every retrieval query must enforce readiness and document access control in SQL ([AGENTS.md](../../AGENTS.md) §3). When a conversation is scoped to a collection, the collection filter narrows down the results without compromising access rules.
+
+**Authorization precondition:** before saving a question or retrieving evidence, FastAPI must verify that the conversation and any selected collection belong to the signed-in user. Another user's conversation or collection returns `404`, including for admins. The SQL examples below assume these checks have passed; accepting a supplied collection ID or relying on foreign keys does not establish ownership.
 
 #### Global Search (All Documents: `conversation.collection_id IS NULL`):
 ```sql
@@ -355,7 +357,7 @@ When reading a citation, `available` is `chunk_id IS NOT NULL`. If it's availabl
 
 ### Not-covered response
 
-When evidence is below `MIN_RELEVANCE_SCORE` or the model replies `NOT_COVERED`, the answer is saved with `evidence_status = 'not_covered'` and `closest_document_ids`.
+When evidence is below `MIN_RELEVANCE_SCORE` or the model replies `NOT_COVERED`, the answer is saved with `evidence_status = 'not_covered'` and `closest_document_ids`. Select and return closest documents using the same readiness, access, and optional collection filters as evidence retrieval; do not widen the search to other collections when evidence is missing.
 
 ```sql
 SELECT d.id, d.filename, d.summary, d.visibility

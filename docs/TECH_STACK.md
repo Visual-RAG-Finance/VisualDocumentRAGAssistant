@@ -84,7 +84,7 @@ Key rules:
 
 ```mermaid
 flowchart LR
-    Q[Employee question] --> P[Access filter<br/>shared docs + this user's private docs]
+    Q[Employee question] --> P[SQL scope filter<br/>ready + shared/own<br/>selected collection, if any]
     P --> R[Hybrid search<br/>pgvector + Postgres FTS<br/>merged with RRF]
     R --> S[Reranker<br/>top 20 → top 5]
     S --> T{Any hit is a<br/>figure / table / scanned page?}
@@ -93,13 +93,13 @@ flowchart LR
     V --> U
     U --> W[Citation check<br/>each citation must map to a retrieved chunk]
     W --> X[Stream answer + citations<br/>SSE → React]
-    S -->|best score below threshold| Y[Not-covered response<br/>no generated answer<br/>+ closest documents and what they cover]
+    S -->|best score below threshold| Y[Not-covered response<br/>no generated answer<br/>+ closest documents in the same scope]
     U -->|model replies NOT_COVERED| Y
 ```
 
 Key rules:
 
-- Retrieval searches **shared documents + the signed-in user's own private documents only**. This is enforced in the SQL query, never in the prompt.
+- Before saving the question or retrieving evidence, FastAPI verifies ownership of the conversation and any selected collection. Retrieval searches **ready documents that are shared or owned by the signed-in user, restricted to the selected collection if any**. Both vector and keyword searches enforce all these filters in SQL, never in the prompt. Closest-document suggestions use the same scope.
 - The LLM cites evidence by **chunk ID**; the backend turns chunk IDs into document name + page. Any citation that does not match a retrieved chunk is dropped.
 - **Strict grounding — ungrounded answers are blocked** (per PLAN.md). Two checks:
   1. **Before generation:** if the best reranker score is below a threshold (`MIN_RELEVANCE_SCORE`, tuned on the evaluation set), the LLM is not called for an answer.
@@ -172,11 +172,14 @@ erDiagram
     chunks |o--o{ citations : "source, NULL once deleted"
 ```
 
-Retrieval access rule (always part of the search query):
+Retrieval scope rule (always part of both search queries, after conversation and collection ownership validation):
 
 ```sql
 WHERE d.status = 'ready'
   AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
+  AND (:collection_id::uuid IS NULL OR d.id IN (
+      SELECT cd.document_id FROM collection_documents cd WHERE cd.collection_id = :collection_id
+  ))
 ```
 
 Deleting a document cascades to `pages` and `chunks` and removes files from storage. `citations.chunk_id` is set to NULL, so old answers stay visible and the UI shows the citation as **unavailable** — matching the deletion rules in PLAN.md. This also applies when an editor deletes a shared document that other employees had cited.
