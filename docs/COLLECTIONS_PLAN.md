@@ -1,6 +1,6 @@
 # Collections Plan
 
-**Status:** Agreed. Integrated into the core architecture, data model ([TECH_STACK.md](TECH_STACK.md) §4, [DATABASE.md](me/DATABASE.md)), and API contract ([API_CONTRACT.md](API_CONTRACT.md)). Included in the initial database schema from day one (no retrofit migration needed).
+**Status:** Agreed. Integrated into the core architecture, data model ([TECH_STACK.md](TECH_STACK.md) §4, [DATABASE.md](diagrams/DATABASE.md)), and API contract ([API_CONTRACT.md](API_CONTRACT.md)). Included in the initial database schema from day one (no retrofit migration needed).
 
 **In one sentence:** the New chat screen lets users ask straight away across all their documents, or first choose a personal collection of documents to search in.
 
