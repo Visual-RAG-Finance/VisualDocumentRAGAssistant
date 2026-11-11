@@ -329,7 +329,7 @@
         <mxCell id="q_u" value="&lt;b&gt;Ask question&lt;/b&gt;&lt;br&gt;&lt;small&gt;POST, stream response&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="q_l1">
           <mxGeometry x="320" y="20" width="150" height="90" as="geometry" />
         </mxCell>
-        <mxCell id="q_rej" value="&lt;b&gt;HTTP error&lt;/b&gt;&lt;br&gt;&lt;small&gt;401 · 404 · 422 · no stream&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="q_l2">
+        <mxCell id="q_rej" value="&lt;b&gt;HTTP error&lt;/b&gt;&lt;br&gt;&lt;small&gt;401 · 404 · 409 · 422&lt;br&gt;no stream&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="q_l2">
           <mxGeometry x="120" y="20" width="150" height="90" as="geometry" />
         </mxCell>
         <mxCell id="q_a1" value="Token, input and ownership valid?" style="rhombus;whiteSpace=wrap;html=1;fontSize=14;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="q_l2">
@@ -338,7 +338,7 @@
         <mxCell id="q_a2" value="&lt;b&gt;Save question&lt;/b&gt;&lt;br&gt;&lt;small&gt;commit · send start&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="q_l2">
           <mxGeometry x="520" y="20" width="150" height="90" as="geometry" />
         </mxCell>
-        <mxCell id="q_err" value="&lt;b&gt;Any failure after start&lt;/b&gt;&lt;br&gt;Send the error event and discard partial text. The question stays saved, and Try again retries it without creating a duplicate." style="rounded=1;whiteSpace=wrap;html=1;fontSize=14;align=left;spacingLeft=8;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="q_l2">
+        <mxCell id="q_err" value="&lt;b&gt;Failure after start&lt;/b&gt;&lt;br&gt;Send error, close, and refetch saved state. Generation/validation failures expose no answer text. A lost delivery may already have a saved answer." style="rounded=1;whiteSpace=wrap;html=1;fontSize=14;align=left;spacingLeft=8;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="q_l2">
           <mxGeometry x="720" y="20" width="550" height="90" as="geometry" />
         </mxCell>
         <mxCell id="q_r1" value="&lt;b&gt;Embed question&lt;/b&gt;&lt;br&gt;&lt;small&gt;BGE-M3 in process&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="q_l3">
@@ -356,13 +356,13 @@
         <mxCell id="q_d2" value="Visual top hit?" style="rhombus;whiteSpace=wrap;html=1;fontSize=14;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="q_l4">
           <mxGeometry x="1110" y="15" width="170" height="100" as="geometry" />
         </mxCell>
-        <mxCell id="q_g1" value="&lt;b&gt;LLM writes answer&lt;/b&gt;&lt;br&gt;&lt;small&gt;evidence only · hide chunk IDs · stream&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="q_l4">
+        <mxCell id="q_g1" value="&lt;b&gt;Buffer full answer&lt;/b&gt;&lt;br&gt;&lt;small&gt;LLM evidence only&lt;br&gt;no browser text yet&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="q_l4">
           <mxGeometry x="920" y="20" width="150" height="90" as="geometry" />
         </mxCell>
         <mxCell id="q_d3" value="NOT_COVERED reply?" style="rhombus;whiteSpace=wrap;html=1;fontSize=14;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="q_l4">
           <mxGeometry x="710" y="15" width="170" height="100" as="geometry" />
         </mxCell>
-        <mxCell id="q_g2" value="&lt;b&gt;Check citations&lt;/b&gt;&lt;br&gt;&lt;small&gt;drop any non-retrieved chunk&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="q_l4">
+        <mxCell id="q_g2" value="&lt;b&gt;Check citations&lt;/b&gt;&lt;br&gt;&lt;small&gt;drop non-retrieved IDs&lt;br&gt;hide internal chunk IDs&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="q_l4">
           <mxGeometry x="520" y="20" width="150" height="90" as="geometry" />
         </mxCell>
         <mxCell id="q_d4" value="Any valid citation?" style="rhombus;whiteSpace=wrap;html=1;fontSize=14;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="q_l4">
@@ -374,10 +374,10 @@
         <mxCell id="q_v" value="&lt;b&gt;VLM reads crop&lt;/b&gt;&lt;br&gt;&lt;small&gt;cropped image + question&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="q_l5">
           <mxGeometry x="1120" y="20" width="150" height="90" as="geometry" />
         </mxCell>
-        <mxCell id="q_ok" value="&lt;b&gt;Cited answer&lt;/b&gt;&lt;br&gt;&lt;small&gt;citations, done · open cited page&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="q_l6">
+        <mxCell id="q_ok" value="&lt;b&gt;Deliver saved answer&lt;/b&gt;&lt;br&gt;&lt;small&gt;validated text&lt;br&gt;citations, done&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="q_l6">
           <mxGeometry x="120" y="20" width="150" height="90" as="geometry" />
         </mxCell>
-        <mxCell id="q_nc" value="&lt;b&gt;Not-covered response&lt;/b&gt;&lt;br&gt;&lt;small&gt;replaces any shown text · lists 3 closest documents within the same scope, with stored summaries · saved as not_covered · no general-knowledge answer&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="q_l6">
+        <mxCell id="q_nc" value="&lt;b&gt;Not-covered response&lt;/b&gt;&lt;br&gt;&lt;small&gt;save not_covered, then deliver notice and done · up to 3 closest documents within the same scope · no answer tokens or general-knowledge answer&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="q_l6">
           <mxGeometry x="320" y="20" width="750" height="90" as="geometry" />
         </mxCell>
         <mxCell id="q_scope" value="&lt;b&gt;Scope checks&lt;/b&gt;&lt;br&gt;FastAPI verifies conversation and selected collection ownership. Both searches and closest-document suggestions use ready + shared/own + selected collection, if any. Collection membership never grants document access." style="shape=note;size=16;whiteSpace=wrap;html=1;fontSize=14;align=left;spacingLeft=8;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="q_l1">

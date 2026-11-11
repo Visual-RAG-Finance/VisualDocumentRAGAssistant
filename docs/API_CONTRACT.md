@@ -1,40 +1,76 @@
 # API Contract — Frontend and Backend
 
-**Status:** Draft. In the current UI-only stage, none of these endpoints exist in the backend: the frontend uses browser placeholders with these shapes (`frontend/src/mocks/`). The frontend and backend owners must agree this contract before the backend is built. Open items are in [§9](#9-open-items).
+**Status:** Draft for final owner review. Only `GET /api/health` is implemented in the backend; the frontend still uses browser placeholders (`frontend/src/mocks/`). This document defines target behavior, including work not yet implemented. Backend-owner decisions are recorded in [§9](#9-open-items), including page images, a configurable 50 MiB upload limit, and a local app users list. Final backend/frontend owner review of the complete revision remains pending.
 
 **Scope:** Prototype 1 answers English questions about annual reports and financial statements, including figure lookup, explanation, comparison, and calculation from cited values. The final system must also answer English questions about Khmer PDFs and Khmer questions about English PDFs, in the question's language. Financial advice and forecasts are out of scope. The existing browser placeholders are UI examples, not Finance acceptance tests.
 
 This is the agreement between the React app and FastAPI. Screens are defined in [DESIGN.md](DESIGN.md), and access rules in [PLAN.md](PLAN.md) and [AGENTS.md](../AGENTS.md). Any change to this contract is made in the same pull request as the code that needs it.
 
-**Collections:** collection endpoints and types are integrated into this contract as specified in [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md) §5 and [DATABASE.md](me/DATABASE.md).
+**Collections:** collection endpoints and types below incorporate the agreed additions in [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md) §5 and [DATABASE.md](diagrams/DATABASE.md).
 
 ## 1. Conventions
 
 - All paths start with `/api`. Request and response bodies are JSON unless stated otherwise.
-- Every endpoint except `GET /api/config` requires `Authorization: Bearer <access token>`.
+- Every endpoint except `GET /api/health` and `GET /api/config` requires `Authorization: Bearer <access token>`.
 - IDs are opaque strings. Timestamps are ISO 8601 in UTC, such as `2026-10-28T09:30:00Z`.
-- Lists return `{ "items": [...], "total": 0 }` and accept `limit` (default 50, maximum 100) and `offset` (default 0).
+- Lists return `{ "items": [...], "total": 0 }` and accept `limit` (default 50, maximum 100) and `offset` (default 0). `total` is the count after access and request filters, before pagination.
 - Fields shown as `T | null` are always present and may be `null`.
 
 ### Errors
 
-Errors use this body, except FastAPI's standard `422` validation response:
+All application HTTP errors use `Content-Type: application/json` and the same two required string fields, including request validation failures (`422`):
 
 ```json
 { "code": "document_not_found", "message": "Document not found." }
 ```
 
+- `code` is a stable lower-case identifier. Clients use it and the HTTP status to choose behavior; they must not branch on the wording of `message`.
+- `message` is safe to display. Never return tokens, PDF contents, SQL, stack traces, or internal file paths. Missing and inaccessible resources use the same code and message.
+- The backend must normalize FastAPI/Starlette HTTP and request-validation exceptions into this body. FastAPI's default `detail` response is not this contract. This handler work is not implemented by the skeleton; see [FastAPI error handling](https://fastapi.tiangolo.com/tutorial/handling-errors/#override-request-validation-exceptions).
+- Return one safe error per request. Field-specific codes map to UI fields (`invalid_name` → `name`, `invalid_documents` → document selection, `invalid_question` → `content`); generic `validation_error` is shown at form level. Do not expose raw validation inputs.
+
 | Status | Meaning | What the UI does |
 | :---- | :---- | :---- |
+| 400 | Request cannot be parsed, such as malformed multipart data | Shows the safe request error |
 | 401 | Token is missing, invalid, or expired | Tries a token refresh, then shows Session expired |
 | 403 | Role does not allow the action; `no_role` if the user has no role | Shows the matching message, or No access for `no_role` |
 | 404 | Does not exist **or the user may not access it** | Shows a not-found state |
+| 405 | HTTP method is not supported for this path | Shows a safe request error |
 | 409 | Action does not fit the current state | Refreshes the data and shows the message |
 | 413 / 415 | Upload is too large / is not a PDF | Shows the message in the upload dialog |
-| 422 | Invalid input | Shows the error beside the field |
-| 503 | Model or a required service is unavailable | Shows the Chat - Error state |
+| 422 | Missing, mistyped, or invalid input | Shows a field error when the code identifies a field; otherwise a form error |
+| 500 | Unexpected backend failure | Shows a generic error; never exposes internal details |
+| 503 | Model or a required service is unavailable | Shows a safe service error; Chat - Error during answering |
 
-Another user's private document or conversation returns `404`, not `403`, so a response never confirms that it exists.
+Another user's private document, conversation, message, or collection returns `404`, not `403`, including for admins. Authorization must be checked before returning resource-specific state errors such as `409`.
+
+Stable error codes:
+
+| Status | Codes | Trigger |
+| :---- | :---- | :---- |
+| 400 | `bad_request` | Unparseable request other than JSON/body validation handled as `422` |
+| 401 | `unauthorized` | Missing, invalid, or expired token |
+| 403 | `no_role`, `editor_required`, `admin_required` | User has no application role, or lacks the role required by the action |
+| 404 | `document_not_found`, `conversation_not_found`, `message_not_found`, `collection_not_found`, `not_found` | Missing or inaccessible resource; page-image failures use `document_not_found`; unmatched API paths use `not_found` |
+| 405 | `method_not_allowed` | Method is not supported for this path; preserve the framework's `Allow` header |
+| 409 | `not_failed` | Document retry requested when status is not `failed` |
+| 409 | `already_answered` | Message retry is not for the last unanswered user message |
+| 409 | `no_ready_documents` | Selected collection has no ready, accessible documents |
+| 409 | `answer_in_progress` | Another answer request is already active in this conversation; reject without saving a new question |
+| 413 | `file_too_large` | Upload exceeds the configured limit |
+| 415 | `not_a_pdf` | Supplied file is not an accepted PDF |
+| 422 | `invalid_name`, `invalid_documents`, `invalid_question` | Collection-name, document-selection, or question validation |
+| 422 | `validation_error` | Other request/body/path/query validation, including malformed JSON |
+| 500 | `internal_error` | Unexpected failure, with a generic message |
+| 503 | `model_unavailable`, `service_unavailable` | Answer/vision model or another required dependency is unavailable |
+
+For example, an invalid question returns HTTP `422` with:
+
+```json
+{ "code": "invalid_question", "message": "Enter 1 to 4000 characters." }
+```
+
+`not_covered` is a successful answer outcome, not an HTTP error. Stream failures after HTTP headers have been sent use an SSE `error` event with the same `{ code, message }` fields; the HTTP status remains `200`. The mock-only `501 not_implemented` fallback is not a target API response. Proxy-generated failures may not have this JSON body; the frontend must retain its safe generic fallback.
 
 ## 2. Shared types
 
@@ -57,6 +93,8 @@ interface Document {
   can_open: boolean;
   can_delete: boolean;
   can_retry: boolean;
+  can_add_to_collection: boolean;
+  collection_ids: string[];   // Only this user's collections
 }
 
 interface Citation {
@@ -95,6 +133,17 @@ interface Message {
 interface ConversationSummary {
   id: string;
   title: string | null;         // null until the first question is sent
+  collection_id: string | null; // null means All documents
+  updated_at: string;
+}
+
+interface Collection {
+  id: string;
+  name: string;               // 1 to 60 characters after trimming
+  document_ids: string[];
+  document_names: string[];   // Accessible document names, for previews
+  document_count: number;     // Accessible documents
+  ready_document_count: number;
   updated_at: string;
 }
 ```
@@ -105,6 +154,10 @@ Rules:
 - **`can_*` flags come from the backend.** The UI uses them to show or hide actions, so role rules are not written twice. The backend still checks the role on every action.
 
 ## 3. Session
+
+### `GET /api/health`
+
+Public process-health check. Returns `200` with `{ "status": "ok" }`. It does not check database, Redis, Keycloak, or model readiness.
 
 ### `GET /api/config`
 
@@ -122,7 +175,7 @@ Must never contain a secret.
 
 ### `GET /api/me`
 
-Creates or updates the local user row on first sign-in. A user without a role gets `200` with `role: null`, so the No access screen can show their email. Every other endpoint returns `403 no_role` for that user.
+Creates or updates the local user row on first sign-in. A user without a role gets `200` with `role: null`, so the No access screen can show their email. Every other protected endpoint returns `403 no_role` for that user.
 
 ```json
 { "id": "u1", "display_name": "Sophea Chan", "email": "sophea.chan@company.com", "role": "employee" }
@@ -147,19 +200,25 @@ Counts for the greeting line, using ready documents only and the same access fil
 | `search` | Text matched against the file name | none |
 | `visibility` | `all`, `shared`, `private` | `all` |
 | `scope` | `accessible`, `all` (admin only, otherwise `403`) | `accessible` |
+| `collection_id` | ID of one of the user's collections | none |
 
 Returns `Document` items, newest first.
 
 - `accessible` returns shared documents and the user's own private documents.
-- `all` adds `owner` and includes other users' private documents with `can_open`, `can_delete`, and `can_retry` set to `false`.
+- `all` adds `owner` and includes other users' private documents with `can_open`, `can_delete`, `can_retry`, and `can_add_to_collection` set to `false`. Their `collection_ids` is empty; status inspection never grants content or collection access.
+- `collection_id` narrows the list to that personal collection, after verifying ownership (`404 collection_not_found` otherwise). It never grants document access. Processing/failed documents remain visible in this management list; readiness filtering applies to answer retrieval.
 
 The Documents page polls this endpoint every 3 seconds while any row is `uploaded` or `processing`.
 
 ### `POST /api/documents`
 
-`multipart/form-data` with `file` (PDF) and `visibility`. Returns `201` with a `Document` in status `uploaded`. The handler saves the file and queues the job. It does no parsing.
+`multipart/form-data` with required `file` (PDF) and `visibility` (`shared` or `private`), plus optional `collection_id`. Validate collection ownership before creating the document; an invalid or inaccessible collection gives `404 collection_not_found` with no upload side effects. Returns `201` with a `Document` in status `uploaded`; when a collection was selected, the response includes that link. The handler saves the file and queues the job. It does no parsing.
 
 Errors: `403` if a user without the editor or admin role chooses `shared`, `413`, and `415`.
+
+**File-size limit:** the initial default is **50 MiB = 52,428,800 bytes per PDF**. Keep the existing config name `MAX_UPLOAD_MB`, with default `50` and an explicit conversion of `MAX_UPLOAD_MB * 1024 * 1024` bytes. Despite the config name, the unit is MiB (1,048,576 bytes), not decimal MB. This is a configurable starting limit, not a benchmarked processing-capacity guarantee.
+
+Count actual file bytes, not just client-supplied size metadata. A PDF exactly at the limit passes the size check; one byte over returns `413 file_too_large`. Other PDF and permission checks still apply. Reject oversized uploads before publishing a document or queueing work, and clean up partial upload files. The limit applies to the PDF part, excluding multipart overhead; reverse-proxy request limits must allow that overhead. A safe error message may state the currently configured limit.
 
 ### `GET /api/documents/{id}`
 
@@ -173,11 +232,17 @@ Errors: `403` if the user may see the document but not delete it, and `404` othe
 
 ### `POST /api/documents/{id}/retry`
 
-Returns `202` with the updated `Document`. Errors: `409` unless the status is `failed`.
+Verify the token and document-management permission before checking status. Returns `202` with the updated `Document` after queueing processing. Errors: `404 document_not_found` for missing/inaccessible documents, `403 editor_required` when an employee tries to retry a shared document, and `409 not_failed` unless status is `failed`.
+
+### `PUT /api/documents/{id}/collections`
+
+Takes `{ "collection_ids": ["col1", "col2"] }` and returns `200` with the updated `Document`. Replaces only this user's collection links; an empty array removes all of this user's links. It does not copy the document or change its owner/visibility. Verify document access and ownership of every named collection before making any changes. Return `404 document_not_found` or `404 collection_not_found` for a missing/inaccessible resource; invalid body shapes return `422 validation_error`.
 
 ### `GET /api/documents/{id}/pages/{page_number}/image`
 
 Returns the rendered page as `image/png` with `Cache-Control: private`. `page_number` starts at 1.
+
+**Viewer choice selected by backend owner:** use rendered page images for the source panel and full-document page viewer in Prototype 1. Highlight citations with metadata bounding boxes. The frontend does not need react-pdf or a raw-PDF download endpoint for this viewer. Image pages do not provide selectable PDF text or native PDF text search; RAG question answering remains separate from viewer navigation. Final frontend review must confirm this interface.
 
 Uses the same access rule as retrieval: `visibility = 'shared' OR owner_id = :current_user_id`. An admin gets no exception for other users' private documents. Returns `404` if the page does not exist, has not been rendered, or may not be accessed.
 
@@ -191,12 +256,28 @@ Conversations are private to their owner, including from admins.
 | :---- | :---- |
 | `GET /api/conversations` | `ConversationSummary` items, most recently updated first |
 | `POST /api/conversations` | `201` with a `ConversationSummary` |
-| `GET /api/conversations/{id}` | `{ "id", "title", "updated_at", "messages": Message[] }`, oldest message first |
+| `GET /api/conversations/{id}` | `{ "id", "title", "collection_id", "updated_at", "messages": Message[] }`, oldest message first |
 | `DELETE /api/conversations/{id}` | `204`. Removes its messages but no documents |
+
+`POST /api/conversations` accepts `{ "collection_id": "col1" }` or an omitted/null collection for All documents. Verify collection ownership before creation (`404 collection_not_found` otherwise). Conversation detail responses also include `collection_id`. A conversation keeps its selected scope; Search all documents creates a separate unscoped conversation.
 
 The backend sets `title` from the first question, cut to 60 characters. The model is not called for titles.
 
 If the last message is from the user, that question has no answer, and the UI shows the Chat - Error state with Try again. This also covers a page reload or a lost connection.
+
+### Collections
+
+Collections are personal, including from admins. Their document membership does not grant access to another user's private documents.
+
+| Endpoint | Request / result |
+| :---- | :---- |
+| `GET /api/collections` | `200` with `{ "items": Collection[], "total": number }`, most recently updated first |
+| `POST /api/collections` | `{ name, document_ids }`; `201` with a `Collection` |
+| `GET /api/collections/{id}` | `200` with a `Collection` |
+| `PATCH /api/collections/{id}` | `{ name?, document_ids? }`; `200` with the updated `Collection`; omitted fields stay unchanged |
+| `DELETE /api/collections/{id}` | `204`, no body; keeps documents and conversations, whose `collection_id` becomes null |
+
+Validate the full request before changing membership. Trim names and require 1 to 60 characters (`422 invalid_name`). Reject missing/inaccessible `document_ids` with `422 invalid_documents` without revealing whether those documents exist. Another user's collection returns `404 collection_not_found`.
 
 ## 6. Asking a question (streaming)
 
@@ -206,54 +287,86 @@ If the last message is from the user, that question has no answer, and the UI sh
 { "content": "What was total revenue in 2025?" }
 ```
 
-`content` is 1 to 4000 characters. The response is `text/event-stream`.
+Trim `content`, then require 1 to 4000 characters (`422 invalid_question`). Verify the token, conversation ownership, and any selected collection ownership before saving the question. A selected collection with no ready, accessible documents returns `409 no_ready_documents` before a stream is opened. Retrieval and closest-document suggestions share the same scope: ready documents that are shared or owned by the user, narrowed to the selected collection if any.
 
 ### `POST /api/messages/{id}/retry`
 
-Takes no body and returns the same stream. `{id}` is the unanswered user message, so no duplicate question is created. Returns `409` if it is not the conversation's last message or already has an answer.
+Takes no body and returns the same stream. `{id}` is the unanswered user message, so no duplicate question is created. Repeat token, conversation ownership, selected-collection ownership, and ready-document checks before opening the stream. Missing/inaccessible messages return `404 message_not_found`, an inaccessible selected collection returns `404 collection_not_found`, and a selected collection with no ready, accessible documents returns `409 no_ready_documents`. Return `409 already_answered` if this is not the conversation's last unanswered user message.
+
+**Per-conversation admission rule (selected by backend owner):** both send and retry allow only one active answer request per conversation. After authorization, check and reserve this state atomically on the server before saving a new question or starting a retry. A competing request from another tab, device, or backend process returns JSON `409 answer_in_progress` before opening SSE, without saving another question or starting duplicate generation. Release the reservation when the original request finishes or is stopped; a dropped browser connection must not leave a permanent lock. Different conversations can be handled independently. A browser-only flag is insufficient. The backend coordination mechanism belongs to implementation, not this contract.
+
+### HTTP and wire format
+
+- Check authorization, input, and request-state errors before sending HTTP headers. Those failures return a non-`200` JSON error body from §1, with no SSE events.
+- A stream opens with HTTP `200`, `Content-Type: text/event-stream; charset=utf-8`, and `Cache-Control: no-cache`. Flush `start` and keep-alive events promptly. The backend intentionally buffers model output for validation; the reverse proxy must not add further buffering to events released by the backend.
+- The first application event is `start`, emitted only after the user question is committed. Retry emits `start` with the existing user-message ID. If saving fails, return a normal HTTP error before opening the stream.
+- Every application event contains an `event:` line, a `data:` line holding one JSON object, and a terminating blank line. Server output uses LF line endings and UTF-8; newlines inside JSON strings must be escaped. Clients must handle complete events split across arbitrary network chunks and standard SSE line endings. See the [SSE specification](https://html.spec.whatwg.org/multipage/server-sent-events.html#parsing-an-event-stream).
+- A `token` event is a display-text fragment from the fully validated, persisted answer, not a live model token. Concatenate its `text` without inserting spaces. Before validation completes, only `start`, keep-alive `ping`, or a terminal `error` may be sent; no answer text or citations are exposed. The UI shows its waiting state during generation and validation. This choice delays first answer text; `token` events deliver an already approved answer rather than showing it being generated.
+- This contract does not define replay IDs or automatic reconnection. Do not repeat a question POST automatically after a lost connection; refetch the conversation first, then use the message retry endpoint when the saved question remains unanswered.
+
+Example of a stream that starts successfully and then fails (each event ends with a blank line):
+
+```text
+event: start
+data: {"user_message_id":"m1"}
+
+event: ping
+data:
+
+event: error
+data: {"code":"model_unavailable","message":"The answer service is unavailable."}
+
+```
 
 ### Stream events
 
 | Event | Data | Meaning |
 | :---- | :---- | :---- |
 | `start` | `{ "user_message_id": "m1" }` | The question is saved |
-| `token` | `{ "text": "Revenue in 2025" }` | Next piece of answer text |
+| `token` | `{ "text": "Revenue in 2025" }` | Next piece of the fully validated, persisted answer |
 | `citations` | `{ "citations": Citation[] }` | Citations that passed the check |
-| `not_covered` | `{ "message": "...", "closest_documents": ClosestDocument[] }` | Replace any shown text with the not-covered response |
+| `not_covered` | `{ "message": "...", "closest_documents": ClosestDocument[] }` | Saved not-covered outcome; no answer tokens precede it |
 | `error` | `{ "code": "model_unavailable", "message": "..." }` | Discard partial text and show Chat - Error |
-| `done` | `{ "message": Message }` | The final saved answer; replace the streamed text with it |
+| `done` | `{ "message": Message }` | Terminal success: the final saved assistant message; replace any delivery fragments with it |
 
 Allowed orders:
 
 ```text
-Grounded:     start, token..., citations, done
+Grounded:     start, token*, citations, done
 Not covered:  start, not_covered, done
-Blocked late: start, token..., not_covered, done
-Failed:       start, token... (optional), error
+Failed:       start, zero or more nonterminal events, error
 ```
 
-An `event: ping` with empty data is sent every 15 seconds while waiting, and the UI ignores it.
+`token*` means zero or more validated text fragments. `start` occurs exactly once. `token` and `not_covered` are mutually exclusive paths: rejecting the buffered answer never results in replacing already shown answer text. After `citations` or `not_covered`, only `done` or `error` may follow. A generation, validation, or persistence failure emits no answer text. A later delivery failure can occur after a complete answer is saved; refetch to resolve its state. `done` and `error` are mutually exclusive terminal events: close the stream after either, with no further events. EOF without either means the client must refetch to discover the saved state.
+
+For a grounded outcome, `citations` contains at least one validated citation, and `done.message.evidence_status` is `grounded`. For a not-covered outcome, `done.message.evidence_status` is `not_covered`, `citations` is empty, and `closest_documents` contains at most three documents from the same scope (possibly none). Persist the complete assistant message before releasing `token`, `citations`, or `not_covered`; `done.message` is the authoritative version.
+
+All delivery events come from that same saved message: when `token` events are sent, their concatenated text equals `done.message.content`; `citations.data.citations` has the same ordered values as `done.message.citations`. For not-covered, the notice's `message` equals `done.message.content` and its ordered `closest_documents` equals `done.message.closest_documents`. No rewriting or renumbering occurs at `done`.
+
+While waiting after `start`, send `event: ping` with an empty `data:` line and a blank-line terminator every 15 seconds. Pings may occur between nonterminal application events and are ignored by the UI; they do not signal success or failure. Unknown event names are ignored. A malformed known event or unexpected EOF is a stream failure, not a completed answer.
 
 ### Backend rules
 
 1. **Save the question first.** Commit it before retrieval and send `start`. This keeps the promise "Your question was saved".
-2. **Remove chunk IDs from `token` text.** The model cites chunk IDs, but users never see them.
-3. **Hold back `NOT_COVERED`.** Don't send text until it can no longer be the `NOT_COVERED` reply, so that word never appears on screen.
-4. **Block an answer with no valid citation.** If the check drops every citation, send `not_covered`, even after tokens were sent. This prevents an uncited answer from being shown as grounded.
-5. **Save only finished answers.** After `error` or a lost connection, partial text is discarded and the question stays unanswered.
-6. **Errors before `start`** use a normal HTTP response, such as `401`, `404`, or `422`. Once streaming starts, they use the `error` event.
+2. **Buffer the complete model output.** Generate privately, remove internal chunk IDs from display text, check for `NOT_COVERED`, and validate citations before exposing any answer text.
+3. **Never expose `NOT_COVERED`.** Convert it into the saved not-covered outcome, then send `not_covered` and `done` without answer tokens.
+4. **Block an answer with no valid citation.** If the check drops every citation, use the not-covered path before delivering text. Otherwise persist the complete validated answer and metadata-built citations, then deliver its text fragments, citations, and `done`.
+5. **Save only finished answers.** After a generation error, discard partial text and leave the saved question unanswered. A lost connection does not prove rollback: a complete answer may have committed before `done` reached the browser. Refetching the conversation resolves that uncertainty; never save partial text as an assistant message.
+6. **Errors before opening the stream** use a normal HTTP response, such as `401`, `404`, or `422`. Once HTTP `200` streaming headers are sent, use the `error` event; an HTTP status cannot then be changed to `503`.
 
 ### Frontend rules
 
 - Use `fetch` and read the response stream. `EventSource` cannot send POST requests or a Bearer token.
 - If the stream ends without `done` or `error`, refetch the conversation.
 - Treat `done` as the final version of the message.
+- Discard incomplete delivery text and citations on `error`, then refetch. Do not treat either `citations` or `not_covered` alone as completion.
+- Show a waiting state until validated content arrives. The approved policy does not show unvalidated model text; existing UI support for replacing streamed text is not permission for the backend to emit it.
 
 ## 7. Admin
 
 ### `GET /api/admin/users`
 
-Admin only. Read-only, from the local `users` table, newest sign-in first. People who have never signed in are not listed, and the role shown is the one from their last sign-in. Changes are made through `identity_admin_url`.
+Admin only. **Source selected by backend owner:** the local `users` table, newest application sign-in first. This is a read-only list of people who have signed into this app, not a directory of every Keycloak account. `last_login_at` records application sign-in, not general activity; label it "Last signed in" in the UI. Displayed profile/role values are last-known sign-in data and may lag changes in Keycloak. Authorization always reads the current verified token, never the cached `users.role` column. Keycloak remains responsible for accounts and roles; changes are made through `identity_admin_url`. This list does not require a Keycloak Admin API integration.
 
 ```json
 {
@@ -281,12 +394,22 @@ In addition to the tests required by [AGENTS.md](../AGENTS.md) §5:
 - A low relevance score and a `NOT_COVERED` reply both produce `not_covered`, and neither sends the word `NOT_COVERED` in a `token`.
 - Chunk IDs never appear in `token` text.
 - A question stays saved after a model failure, and retrying it creates no duplicate.
+- Request validation and HTTP exceptions use `{ code, message }`, including `422`; missing/inaccessible resources are indistinguishable.
+- Collection ownership and ready/access/collection filters apply to both retrieval branches and closest-document suggestions.
+- SSE events survive arbitrary byte/chunk boundaries, UTF-8 splits, and CRLF splits, and are delimited by a blank line.
+- HTTP errors occur before streaming headers; failures after opening use a terminal `error` event while HTTP remains `200`.
+- `done` follows persistence; an EOF or disconnect around commit is resolved by refetching without automatically resending the original question.
+- No `token` or `citations` is sent before complete answer validation and persistence. Low relevance, `NOT_COVERED`, and zero valid citations produce `not_covered` without any answer tokens.
+- Concurrent sends/retries in one conversation return `409 answer_in_progress` without an extra saved question; different conversations are independent. Retry repeats current ownership and ready-document checks.
+- Delivery text, citation order, and closest-document payloads match the final saved `done.message`.
+- At the default limit, the size check permits 52,428,800 PDF bytes and rejects 52,428,801 with `413 file_too_large`, no published document/job, and no leftover partial upload. Configuration changes the threshold.
+- Admin users come from the local table and exclude never-signed-in accounts; cached role values never authorize a request.
 
 ## 9. Open items
 
-### Changes this contract needs
+### Implementation follow-up
 
-These are not yet in [TECH_STACK.md](TECH_STACK.md) §4 and §9. Each needs team agreement, then a documentation update and an Alembic migration or config value.
+The detailed [database design](diagrams/DATABASE.md) already specifies the timestamp, citation-position, and closest-document-ID fields below; the summary in [TECH_STACK.md](TECH_STACK.md) is less complete. They still require backend models and an initial Alembic migration. Missing config values and error/stream handling must also be implemented before their endpoints meet this contract.
 
 | Change | Why |
 | :---- | :---- |
@@ -294,12 +417,51 @@ These are not yet in [TECH_STACK.md](TECH_STACK.md) §4 and §9. Each needs team
 | `messages.created_at`, `conversations.updated_at` | Message order and Recent conversations |
 | `citations.position` | Stable chip numbers |
 | `messages.closest_document_ids` | Reopened chats still show closest documents. Looked up when read, with the access filter, so deleted documents disappear and their summaries are not kept |
-| `MAX_UPLOAD_MB` config value | The `413` limit |
+| `MAX_UPLOAD_MB` config value | Default `50`, measured in MiB; `413` above 52,428,800 PDF bytes. Not yet present in backend settings or `.env.example` |
 | `IDENTITY_ADMIN_URL` config value | The Open Keycloak link |
+| Normalized HTTP/validation errors | The selected `{ code, message }` body is not FastAPI's default |
+| Streaming HTTP headers and terminal-event handling | The backend has no SSE endpoint yet |
 
-### Decisions for the team
+Current frontend/mock gaps: the mock viewer returns SVG while this contract requires PNG; `assertOk` cannot interpret FastAPI's raw `detail` validation body; the stream parser does not validate event payload shapes and its CRLF normalization can fail when `\r` and `\n` arrive in separate chunks. The stream hook relies on connection close/refetch after an `error` event. The mock failure path sends text before an error, and mock success delivery does not model the new buffer/validate/persist gate. The Admin page currently labels `last_login_at` as "Last active"; the agreed meaning is application sign-in. The mock's 50 MiB threshold matches the selected default but is not connected to backend configuration. Align these implementations and tests when connecting the real backend.
 
-1. **Page images or react-pdf.** This contract uses page images only, as recommended in [DESIGN.md](DESIGN.md) §9.
-2. **Admin users list source.** This contract uses the local `users` table rather than calling Keycloak.
-3. **Blocking after tokens were sent.** Rule 4 in §6 means text can appear and then be replaced by the not-covered response. The alternative is to hold the whole answer until it has been checked, which removes the replacement but also removes live streaming.
-4. **Upload size limit.** The `MAX_UPLOAD_MB` value is not set yet.
+### Owner review
+
+| Item | Status |
+| :---- | :---- |
+| Consistent `{ code, message }`, including `422` | Selected by backend owner on 10 November 2026 |
+| Wait for full answer/citation validation before text delivery | Selected by backend owner; model output is buffered and the final message is persisted before delivery |
+| One active answer request per conversation, including retries | Selected by backend owner; competing requests return `409 answer_in_progress` |
+| Rendered page-image viewer | Selected by backend owner on 11 November 2026; frontend review pending |
+| Initial upload limit | Selected by backend owner on 11 November 2026: configurable 50 MiB per PDF |
+| Admin users list source | Selected by backend owner on 11 November 2026: local app users; Keycloak still manages accounts/roles |
+| Endpoint/type and status-code tables | Draft prepared for backend/frontend owner review |
+| SSE payloads, framing, ordering, completion, and recovery | Draft prepared for backend/frontend owner review |
+| Final contract approval | Pending backend/frontend owner review of this revision |
+
+### Proposed editor-managed document access
+
+The backend owner selected the following role rules for the revised access model. Normal User is the label for the existing `employee` role.
+
+| App role | Responsibilities |
+| :---- | :---- |
+| Normal User (`employee`) | Use conversations and open sources they have permission to view. |
+| Editor (`editor`) | Use conversations, upload approved company PDFs, and grant or revoke access to documents they own. |
+| Admin (`admin`) | Manage users and documents, read every document, search all ready documents, change any document's audience, upload approved company PDFs, and assign the Editor role through Keycloak using identity administration permissions. |
+
+PDF upload requires the Editor or Admin role, regardless of the requested audience. A signed-in Normal User receives `403 editor_required` before the backend publishes a document or queues processing, including for an attempted private upload. This replaces the earlier proposal to retain private employee uploads.
+
+The uploader is the document owner. Editors can grant or revoke access for named employees, existing groups, or company-wide audiences on documents they own. Admins can change the audience of any document and have content access to every document regardless of its assigned audience. Apply the same access rule to document lists, page images, retrieval, and citations. Readiness and any selected search scope still apply to retrieval.
+
+**Saved answers after revocation.** If a user loses access to a document that an answer used, hide the entire saved assistant answer and its citations for that user. Keep the question and other authorized messages visible. Show a neutral unavailable message in place of the hidden answer. Use the source documents supplied as evidence to determine which answers are affected, including sources brought in through conversation context. Apply the same check before using saved answers as context for new questions.
+
+This proposal changes the access model in [AGENTS.md](../AGENTS.md) §3. Once the team agrees, update the role rules, document permission model, and API together.
+
+### Recorded backend-owner decisions
+
+1. **Page images — selected.** Use the PNG page-image endpoint in §4 for Prototype 1, matching [DESIGN.md](DESIGN.md) §9. Frontend review of this selected interface is still pending.
+2. **Admin users list — selected.** Read from the local `users` table; only app users appear. Keep account and role management in Keycloak and authorize from verified tokens.
+3. **Answer delivery — selected.** Buffer the complete answer and validate its citations before showing text. Keep SSE `start` and pings during the wait, then deliver only validated, persisted content. Live display of model generation and late not-covered replacement are not part of the approved policy.
+4. **Upload size limit — selected.** Start with `MAX_UPLOAD_MB=50`, explicitly measured in MiB, and count actual PDF bytes as specified in §4. Revisit the configurable value after testing representative financial reports.
+5. **Concurrent questions in one conversation — selected.** Apply the single-active-request rule and `409 answer_in_progress` in §6 on the server; the frontend's one-at-a-time UI is not a server guarantee.
+
+For final review, the frontend owner should confirm the error-code/field mapping, waiting and validated-delivery states, terminal-event/refetch behavior, page-image interface, and handling of `409 answer_in_progress`. Backend review should confirm endpoint payloads/statuses and the upload-size boundary. Approval of this contract does not claim those endpoints or client adjustments are already implemented.

@@ -87,9 +87,10 @@ sequenceDiagram
     U->>F: Drop PDF, choose shared / private
     F->>A: POST /documents (Bearer token)
     A->>A: check role (shared needs editor/admin)
+    A->>A: save PDF through storage module
     A->>D: documents.status = uploaded
     A->>Q: enqueue ingest(document_id)
-    A-->>F: 202 Accepted {document_id}
+    A-->>F: 201 Created (Document with status uploaded)
     Q->>W: ingest(document_id)
     W->>W: PyMuPDF: count pages, detect scanned pages, render PNGs
     W->>W: Docling: layout + text (Tesseract OCR only on scanned pages)
@@ -98,9 +99,9 @@ sequenceDiagram
     W->>W: embed chunks + descriptions (BGE-M3)
     W->>D: insert pages, chunks, vectors
     W->>D: status = ready (or failed + error)
-    loop every 2 s
-        F->>A: GET /documents/{id}
-        A-->>F: status + progress
+    loop every 3 s while any row is uploaded or processing
+        F->>A: GET /api/documents
+        A-->>F: document list with status + progress
     end
 ```
 
@@ -119,10 +120,14 @@ sequenceDiagram
     U->>F: Ask question
     F->>A: POST /conversations/{id}/messages
     A->>A: verify token, input, conversation and selected collection ownership
+    A->>D: save user question
+    A-->>F: SSE start (saved user message ID)
+    Note over A,F: Keep-alive pings while waiting; no answer text before validation
     A->>R: search(question, user, collection_id)
     R->>D: vector top 20 + keyword top 20<br/>ready + shared/own + selected collection, if any
     R->>R: merge (RRF) → rerank → top 5
     opt best score below MIN_RELEVANCE_SCORE
+        A->>D: save not-covered message
         A-->>F: not-covered response + closest documents' summaries within the same scope (stop here)
     end
     alt a top hit is a figure / table / scanned page
@@ -130,13 +135,15 @@ sequenceDiagram
         V-->>A: visual reading
     end
     A->>L: prompt = rules + evidence [chunk ids] + question
-    L-->>F: streamed tokens (SSE)
-    A->>A: keep only citations that match retrieved chunks
-    A->>D: save message + citations
-    A-->>F: final citations, or not-covered response with same-scope suggestions if the model replied NOT_COVERED
+    L-->>A: complete buffered answer (not exposed to browser)
+    A->>A: detect NOT_COVERED; validate citations; remove internal chunk IDs
+    A->>D: save validated answer + citations, or not-covered message
+    A-->>F: validated text + citations + done, or not_covered + done with same-scope suggestions
 ```
 
 FastAPI validates conversation and collection ownership before saving the question or retrieving evidence. Both search branches and closest-document suggestions enforce the same SQL scope: ready documents, shared or owned by the signed-in user, and membership in the selected collection when set. Collection membership never overrides document access; an unscoped conversation removes only the collection restriction.
+
+Answer text waits for full validation and persistence. The model may stream internally to the backend, but the browser receives only `start` and keep-alive pings until the result is approved. Rejected answers never appear briefly before a not-covered replacement; see [API_CONTRACT.md §6](API_CONTRACT.md#6-asking-a-question-streaming).
 
 ### 1.4 Where each step runs
 

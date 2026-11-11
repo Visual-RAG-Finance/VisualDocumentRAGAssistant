@@ -14,6 +14,8 @@ dist/
 
 # Runtime data (uploaded PDFs, page images)
 storage/
+# The backend storage package contains source code.
+!backend/app/storage/
 
 # Evaluation: keep the question set, ignore large source PDFs and raw run output
 evaluation/documents/*

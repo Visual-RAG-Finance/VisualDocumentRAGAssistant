@@ -30,7 +30,7 @@ The backend currently exposes only a health check, and the frontend uses sample 
 | Models | Ollama (local) — Qwen3 (answers), Qwen2.5-VL (visual QA) |
 | Jobs | RQ + Redis |
 | Auth | Keycloak (OIDC), PyJWT |
-| Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui, react-pdf |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui, page-image viewer |
 | Deployment | Docker Compose, Caddy |
 
 Full reasoning: [docs/TECH_STACK.md](docs/TECH_STACK.md).
@@ -103,6 +103,32 @@ cd backend && uv run pytest
 ```
 
 Keycloak's admin console is at `http://localhost:8080` (dev login `admin` / `admin`, development only).
+
+### Backend skeleton checks (SCRUM-24)
+
+The skeleton needs only Python 3.12, uv, and the base backend dependencies. Docker services,
+Ollama models, and the `ml` extra are not needed for the health endpoint or settings tests.
+uv can install Python 3.12 if it is missing ([uv Python setup](https://docs.astral.sh/uv/guides/install-python/)).
+
+Run these commands **inside `backend/`**:
+
+```bash
+uv sync --locked
+uv run pytest
+uv run ruff check .
+uv run uvicorn app.main:app --reload
+```
+
+Open `http://localhost:8000/api/health`; the expected response is `{"status":"ok"}`.
+This checks that the API responds, not that the database, queue, authentication, or models are ready.
+
+Settings are defined in `backend/app/config.py`. Environment variables override the project-root
+`.env` file, which overrides the development defaults. Run from `backend/` so `../.env` resolves
+correctly. Copy `.env.example` to `.env` at the project root if needed, then edit model names and
+service URLs there; never commit `.env`. Restart the backend after changing settings.
+
+The `app/` packages follow the architecture: `api`, `auth`, `document`, `retrieval`, `vision`,
+`generation`, `jobs`, `database`, and `storage`. Their feature implementations belong to later work.
 
 ## Milestones
 

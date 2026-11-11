@@ -1,0 +1,85 @@
+name: CI
+
+# Run checks on pushes and pull requests targeting main or develop.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  backend:
+    name: Backend (Ruff & Pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      # 1. Download the repository code onto the runner.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Install uv and Python 3.12 with dependency caching enabled.
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: |
+            backend/pyproject.toml
+            backend/uv.lock
+
+      # 3. Install backend dependencies (without heavy optional ML packages).
+      - name: Install dependencies
+        run: uv sync
+
+      # 4. Run Ruff linter to catch syntax errors, unused imports, and style issues.
+      - name: Lint with Ruff
+        run: uv run ruff check .
+
+      # 5. Check formatting without modifying files.
+      - name: Check formatting with Ruff
+        run: uv run ruff format --check .
+
+      # 6. Run backend test suite.
+      - name: Run tests with pytest
+        env:
+          PYTHONPATH: .
+        run: uv run pytest
+
+  frontend:
+    name: Frontend (Lint, Test & Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      # 1. Download the repository code onto the runner.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Set up Node.js 22 with npm cache for faster installs.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+
+      # 3. Clean-install exact dependencies from package-lock.json.
+      - name: Install dependencies
+        run: npm ci
+
+      # 4. Run TypeScript type-checking / linting.
+      - name: Lint and typecheck
+        run: npm run lint
+
+      # 5. Run Vitest unit/component tests once.
+      - name: Run tests
+        run: npm test
+
+      # 6. Verify production bundle builds cleanly.
+      - name: Build production bundle
+        run: npm run build

@@ -101,7 +101,7 @@ cd backend && uv run ruff check . && uv run ruff format .
 
 ## 7. Open decisions (ask before implementing)
 
-- **Collections (agreed):** Personal document collections to scope search, in [docs/COLLECTIONS_PLAN.md](docs/COLLECTIONS_PLAN.md). Included in initial database schema ([docs/me/DATABASE.md](docs/me/DATABASE.md)).
+- **Collections (agreed):** Personal document collections to scope search, in [docs/COLLECTIONS_PLAN.md](docs/COLLECTIONS_PLAN.md). Included in initial database schema ([docs/diagrams/DATABASE.md](docs/diagrams/DATABASE.md)).
 - **Python version:** 3.12 recommended, pending team confirmation.
 - **File formats:** PDF only for the prototype (to be confirmed).
 - **Evaluation targets:** pass thresholds for retrieval, correctness, citation accuracy, and latency are not set yet.
