@@ -4,7 +4,7 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" value="Finance Visual Document RAG Assistant: System Architecture" style="text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+        <mxCell id="title" value="Finance Visual RAG: Prototype 1 target (M4)" style="text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
           <mxGeometry x="20" y="14" width="900" height="40" as="geometry" />
         </mxCell>
         <mxCell id="internet" value="&lt;b&gt;Internet&lt;/b&gt;&lt;br&gt;&lt;small&gt;cloud AI · hosted tracing · CDNs&lt;/small&gt;" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;dashed=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
@@ -180,7 +180,7 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="i_title" parent="1" style="text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;whiteSpace=wrap;" value="Ingestion Flow: from PDF upload to searchable document" vertex="1">
+        <mxCell id="i_title" parent="1" style="text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;whiteSpace=wrap;" value="Ingestion flow: Prototype 1 target (M4)" vertex="1">
           <mxGeometry height="40" width="1000" y="10" as="geometry" />
         </mxCell>
         <mxCell id="i_l1" parent="1" style="swimlane;horizontal=0;startSize=110;fillColor=#f5f5f5;html=1;fontSize=16;collapsible=0;" value="Browser: upload" vertex="1">
@@ -203,6 +203,9 @@
         </mxCell>
         <mxCell id="i_n1" parent="i_l2" style="shape=note;size=16;whiteSpace=wrap;html=1;fontSize=14;align=left;spacingLeft=8;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;b&gt;Why a queue&lt;/b&gt;&lt;br&gt;The handler does no parsing, so heavy work never blocks questions. Shared uploads need the editor or admin role." vertex="1">
           <mxGeometry height="90" width="550" x="720" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="i_retry" parent="i_l2" style="rounded=1;whiteSpace=wrap;html=1;fontSize=14;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;Authorize retry&lt;/b&gt;&lt;br&gt;&lt;small&gt;Token + permission; failed only (409 otherwise).&lt;br&gt;When valid: enqueue job, return 202.&lt;/small&gt;" vertex="1">
+          <mxGeometry height="50" width="360" x="120" y="130" as="geometry" />
         </mxCell>
         <mxCell id="i_e2" edge="1" parent="i_l2" source="i_a1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=14;fontColor=#B20000;labelBackgroundColor=default;defaultLabelBackgroundColor=page;verticalAlign=bottom;labelPlacement=auto;" target="i_rej" value="No">
           <mxGeometry relative="1" as="geometry" />
@@ -267,7 +270,7 @@
         <mxCell id="i_r" parent="i_l5" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;Status ready&lt;/b&gt;&lt;br&gt;&lt;small&gt;now searchable&lt;/small&gt;" vertex="1">
           <mxGeometry height="90" width="150" x="520" y="20" as="geometry" />
         </mxCell>
-        <mxCell id="i_n2" parent="i_l5" style="shape=note;size=16;whiteSpace=wrap;html=1;fontSize=14;align=left;spacingLeft=8;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;b&gt;Progress&lt;/b&gt;&lt;br&gt;The Documents page polls every 3 s: parsing, ocr, figures, embedding, summary. Deleting during processing stops the job, and no data is recreated." vertex="1">
+        <mxCell id="i_n2" parent="i_l5" style="shape=note;size=16;whiteSpace=wrap;html=1;fontSize=14;align=left;spacingLeft=8;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;b&gt;Progress and deletion&lt;/b&gt;&lt;br&gt;Poll every 3 s for progress. Planned deletion: application/worker cancellation checks and coordinated file cleanup must prevent recreated data. Foreign keys protect rows, not files." vertex="1">
           <mxGeometry height="90" width="550" x="720" y="20" as="geometry" />
         </mxCell>
         <mxCell id="i_legend" parent="1" style="text;html=1;fontSize=14;align=left;verticalAlign=middle;whiteSpace=wrap;" value="Blue: CPU or in-process step · Orange: GPU model call · Green: stored or finished · Red: error · Yellow: decision or note · Dashed line: queued job" vertex="1">
@@ -288,7 +291,10 @@
         <mxCell id="i_e13" edge="1" parent="1" source="i_d" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=14;fontColor=#B20000;exitX=0;exitY=0.5;entryX=1;entryY=0.5;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;" target="i_f" value="No">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="i_e14" edge="1" parent="1" source="i_f" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=14;dashed=1;exitX=0.5;exitY=0;entryX=0;entryY=0.5;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;" target="i_q" value="POST /retry">
+        <mxCell id="i_e14" edge="1" parent="1" source="i_f" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=14;exitX=0.5;exitY=0;entryX=0.208333;entryY=1;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;" target="i_retry" value="POST /retry">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="i_e15" edge="1" parent="1" source="i_retry" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=14;dashed=1;exitX=1;exitY=0.5;entryX=0.15;entryY=0;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" target="i_q" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
@@ -299,7 +305,7 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="q_title" value="Question-Answer Flow: from question to cited answer or not-covered response" style="text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+        <mxCell id="q_title" value="Question-answer flow: Prototype 1 target (M4)" style="text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
           <mxGeometry x="0" y="10" width="1100" height="40" as="geometry" />
         </mxCell>
         <mxCell id="q_l1" value="Browser: ask" style="swimlane;horizontal=0;startSize=110;fillColor=#f5f5f5;html=1;fontSize=16;collapsible=0;" vertex="1" parent="1">
@@ -445,7 +451,7 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="d_title" parent="1" style="text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;whiteSpace=wrap;" value="Capstone I Development Architecture: what we build by 16 Dec 2026" vertex="1">
+        <mxCell id="d_title" parent="1" style="text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;whiteSpace=wrap;" value="Capstone I plan to 16 Dec 2026 — implementation snapshot: 10 Nov 2026" vertex="1">
           <mxGeometry height="40" width="1240" x="20" y="14" as="geometry" />
         </mxCell>
         <mxCell id="d_outer" parent="1" style="swimlane;startSize=30;html=1;fontSize=16;fontStyle=1;align=left;spacingLeft=10;fillColor=#f5f5f5;strokeColor=#666666;swimlaneFillColor=#fafafa;collapsible=0;" value="Team laptop: everything outside the Docker Compose box runs directly on the laptop" vertex="1">
@@ -454,16 +460,16 @@
         <mxCell id="d_users" parent="d_outer" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fontSize=14;labelPerimeter=1;" value="Test users&lt;br&gt;Employee · Editor · Admin" vertex="1">
           <mxGeometry height="60" width="30" x="90" y="40" as="geometry" />
         </mxCell>
-        <mxCell id="d_browser" parent="d_outer" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;React app in browser, Vite dev server&lt;/b&gt;&lt;br&gt;&lt;small&gt;UI built · uses placeholder data until the API is ready&lt;/small&gt;" vertex="1">
+        <mxCell id="d_browser" parent="d_outer" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;React app in browser, Vite dev server&lt;/b&gt;&lt;br&gt;&lt;small&gt;Development UI uses mock API and demo sign-in; real backend/Keycloak not connected&lt;/small&gt;" vertex="1">
           <mxGeometry height="70" width="760" x="240" y="45" as="geometry" />
         </mxCell>
-        <mxCell id="d_legend" parent="d_outer" style="text;html=1;fontSize=13;align=left;verticalAlign=top;whiteSpace=wrap;" value="&lt;b&gt;Status&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#82b366&quot;&gt;■&lt;/font&gt; Exists now&lt;br&gt;&lt;font color=&quot;#6c8ebf&quot;&gt;■&lt;/font&gt; To build for Capstone I&lt;br&gt;&lt;font color=&quot;#999999&quot;&gt;■&lt;/font&gt; Later, not in Capstone I&lt;br&gt;&lt;br&gt;&lt;b&gt;Lines&lt;/b&gt;&lt;br&gt;Solid: direct call&lt;br&gt;Dashed: queued job, sign-in, or token keys" vertex="1">
+        <mxCell id="d_legend" parent="d_outer" style="text;html=1;fontSize=13;align=left;verticalAlign=top;whiteSpace=wrap;" value="&lt;b&gt;Status: 10 Nov 2026&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#82b366&quot;&gt;■&lt;/font&gt; Present in repo&lt;br&gt;&lt;font color=&quot;#6c8ebf&quot;&gt;■&lt;/font&gt; Planned for Capstone I&lt;br&gt;&lt;font color=&quot;#999999&quot;&gt;■&lt;/font&gt; Later / optional&lt;br&gt;&lt;br&gt;&lt;b&gt;Connections are planned&lt;/b&gt;&lt;br&gt;Solid: direct call&lt;br&gt;Dashed: queue / sign-in / keys" vertex="1">
           <mxGeometry height="220" width="170" x="30" y="170" as="geometry" />
         </mxCell>
-        <mxCell id="d_f" parent="d_outer" style="swimlane;startSize=30;html=1;fontSize=16;fontStyle=1;align=left;spacingLeft=10;fillColor=#dae8fc;strokeColor=#6c8ebf;swimlaneFillColor=#ffffff;collapsible=0;" value="FastAPI on port 8000 (uvicorn)" vertex="1">
+        <mxCell id="d_f" parent="d_outer" style="swimlane;startSize=30;html=1;fontSize=16;fontStyle=1;align=left;spacingLeft=10;fillColor=#dae8fc;strokeColor=#6c8ebf;swimlaneFillColor=#ffffff;collapsible=0;" value="FastAPI: scaffold present; feature modules planned" vertex="1">
           <mxGeometry height="240" width="760" x="240" y="160" as="geometry" />
         </mxCell>
-        <mxCell id="d_routers" parent="d_f" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;api/ routers&lt;/b&gt;&lt;br&gt;&lt;small&gt;only the health check exists so far · documents and chat to build&lt;/small&gt;" vertex="1">
+        <mxCell id="d_routers" parent="d_f" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;FastAPI scaffold&lt;/b&gt;&lt;br&gt;&lt;small&gt;GET /api/health in main.py · document/chat routers planned&lt;/small&gt;" vertex="1">
           <mxGeometry height="56" width="728" x="16" y="40" as="geometry" />
         </mxCell>
         <mxCell id="d_auth" parent="d_f" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;auth/&lt;/b&gt;&lt;br&gt;&lt;small&gt;verify JWT · read roles&lt;/small&gt;" vertex="1">
@@ -493,7 +499,7 @@
         <mxCell id="d_ollama" parent="d_outer" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;Ollama&lt;/b&gt;&lt;br&gt;&lt;small&gt;runs on laptop GPU · port 11434&lt;br&gt;&lt;br&gt;LLM size by laptop tier, such as Qwen3 4B&lt;/small&gt;" vertex="1">
           <mxGeometry height="200" width="160" x="1040" y="230" as="geometry" />
         </mxCell>
-        <mxCell id="d_docker" parent="d_outer" style="swimlane;startSize=30;html=1;fontSize=16;fontStyle=1;align=left;spacingLeft=300;fillColor=#d5e8d4;strokeColor=#82b366;swimlaneFillColor=#ffffff;collapsible=0;" value="Docker Compose" vertex="1">
+        <mxCell id="d_docker" parent="d_outer" style="swimlane;startSize=30;html=1;fontSize=16;fontStyle=1;align=left;spacingLeft=300;fillColor=#d5e8d4;strokeColor=#82b366;swimlaneFillColor=#ffffff;collapsible=0;" value="Compose config (runtime not verified)" vertex="1">
           <mxGeometry height="170" width="740" x="240" y="440" as="geometry" />
         </mxCell>
         <mxCell id="d_kc" parent="d_docker" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;Keycloak&lt;/b&gt;&lt;br&gt;&lt;small&gt;port 8080 · realm and demo users to add&lt;/small&gt;" vertex="1">
@@ -508,7 +514,7 @@
         <mxCell id="d_files" parent="d_outer" style="shape=cylinder3;boundedLbl=1;size=10;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;./storage folder&lt;/b&gt;&lt;br&gt;&lt;small&gt;PDFs · page PNGs&lt;/small&gt;" vertex="1">
           <mxGeometry height="100" width="170" x="1030" y="470" as="geometry" />
         </mxCell>
-        <mxCell id="d_tests" parent="d_outer" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;Testing&lt;/b&gt;&lt;br&gt;&lt;small&gt;pytest · Vitest · evaluation question set · sample annual reports&lt;/small&gt;" vertex="1">
+        <mxCell id="d_tests" parent="d_outer" style="rounded=1;whiteSpace=wrap;html=1;fontSize=16;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;Testing&lt;/b&gt;&lt;br&gt;&lt;small&gt;Health test present&lt;br&gt;Ingestion/RAG tests and evaluation planned&lt;/small&gt;" vertex="1">
           <mxGeometry height="146" width="190" x="30" y="650" as="geometry" />
         </mxCell>
         <mxCell id="d_w" parent="d_outer" style="swimlane;startSize=30;html=1;fontSize=16;fontStyle=1;align=left;spacingLeft=10;fillColor=#dae8fc;strokeColor=#6c8ebf;swimlaneFillColor=#ffffff;collapsible=0;" value="RQ worker (separate process)" vertex="1">
