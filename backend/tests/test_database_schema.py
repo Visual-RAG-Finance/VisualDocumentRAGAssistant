@@ -11,17 +11,6 @@ from sqlalchemy.dialects import postgresql
 
 from app.database import Base
 from app.database.access import build_document_access_filter, get_raw_sql_access_filter_clause
-from app.database.models import (
-    Citation,
-    Chunk,
-    Collection,
-    CollectionDocument,
-    Conversation,
-    Document,
-    Message,
-    Page,
-    User,
-)
 
 
 def test_all_nine_tables_registered():
@@ -90,13 +79,12 @@ def test_scrum_70_composite_foreign_key_chunks_to_pages():
     """SCRUM-70: Ensure chunks reference pages via composite (document_id, page_number)."""
     chunks_tbl = Base.metadata.tables["chunks"]
     composite_fks = [
-        fk for fk in chunks_tbl.foreign_key_constraints
+        fk
+        for fk in chunks_tbl.foreign_key_constraints
         if isinstance(fk, ForeignKeyConstraint)
         and [col.name for col in fk.columns] == ["document_id", "page_number"]
     ]
-    assert len(composite_fks) == 1, (
-        "Chunks must have a composite FK on (document_id, page_number)"
-    )
+    assert len(composite_fks) == 1, "Chunks must have a composite FK on (document_id, page_number)"
     fk = composite_fks[0]
     assert fk.referred_table.name == "pages"
     assert fk.ondelete.upper() == "CASCADE"
@@ -164,7 +152,7 @@ def test_scrum_72_deletion_cascade_rules():
     assert pages_tbl.c.document_id.foreign_keys.pop().ondelete.upper() == "CASCADE"
 
     col_docs_tbl = Base.metadata.tables["collection_documents"]
-    doc_fk = [fk for fk in col_docs_tbl.foreign_keys if fk.column.table.name == "documents"][0]
+    doc_fk = next(fk for fk in col_docs_tbl.foreign_keys if fk.column.table.name == "documents")
     assert doc_fk.ondelete.upper() == "CASCADE"
 
     # 3. Collection deletion sets conversations.collection_id to NULL
@@ -172,10 +160,9 @@ def test_scrum_72_deletion_cascade_rules():
 
     # 4. Message deletion cascades to citations
     citations_tbl = Base.metadata.tables["citations"]
-    msg_fk = [fk for fk in citations_tbl.foreign_keys if fk.column.table.name == "messages"][0]
+    msg_fk = next(fk for fk in citations_tbl.foreign_keys if fk.column.table.name == "messages")
     assert msg_fk.ondelete.upper() == "CASCADE"
 
     # 5. Document deletion sets citations.chunk_id to NULL (preserving chat history!)
-    chunk_fk = [fk for fk in citations_tbl.foreign_keys if fk.column.table.name == "chunks"][0]
+    chunk_fk = next(fk for fk in citations_tbl.foreign_keys if fk.column.table.name == "chunks")
     assert chunk_fk.ondelete.upper() == "SET NULL"
-

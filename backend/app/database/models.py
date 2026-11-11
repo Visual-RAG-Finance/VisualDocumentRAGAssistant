@@ -49,11 +49,7 @@ class User(Base):
     idp_subject: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
     email: Mapped[str] = mapped_column(Text, nullable=False)
     display_name: Mapped[str] = mapped_column(Text, nullable=False)
-    role: Mapped[str | None] = mapped_column(
-        Text,
-        CheckConstraint("role IN ('employee', 'editor', 'admin')", name="valid_user_role"),
-        nullable=True,
-    )
+    role: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -71,6 +67,10 @@ class User(Base):
     )
 
     __table_args__ = (
+        CheckConstraint(
+            "role IN ('employee', 'editor', 'admin')",
+            name="valid_user_role",
+        ),
         Index("users_last_login_idx", "last_login_at"),
     )
 
@@ -88,41 +88,18 @@ class Document(Base):
         ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
     )
-    visibility: Mapped[str] = mapped_column(
-        Text,
-        CheckConstraint("visibility IN ('shared', 'private')", name="valid_document_visibility"),
-        nullable=False,
-    )
+    visibility: Mapped[str] = mapped_column(Text, nullable=False)
     filename: Mapped[str] = mapped_column(Text, nullable=False)
     storage_path: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
-    page_count: Mapped[int | None] = mapped_column(
-        Integer,
-        CheckConstraint("page_count > 0", name="positive_page_count"),
-        nullable=True,
-    )
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
         Text,
-        CheckConstraint(
-            "status IN ('uploaded', 'processing', 'ready', 'failed')",
-            name="valid_document_status",
-        ),
         default="uploaded",
         nullable=False,
     )
-    stage: Mapped[str | None] = mapped_column(
-        Text,
-        CheckConstraint(
-            "stage IN ('parsing', 'ocr', 'figures', 'embedding', 'summary')",
-            name="valid_document_stage",
-        ),
-        nullable=True,
-    )
-    progress: Mapped[int | None] = mapped_column(
-        SmallInteger,
-        CheckConstraint("progress BETWEEN 0 AND 100", name="valid_document_progress"),
-        nullable=True,
-    )
+    stage: Mapped[str | None] = mapped_column(Text, nullable=True)
+    progress: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -141,6 +118,17 @@ class Document(Base):
     )
 
     __table_args__ = (
+        CheckConstraint("visibility IN ('shared', 'private')", name="valid_document_visibility"),
+        CheckConstraint(
+            "status IN ('uploaded', 'processing', 'ready', 'failed')",
+            name="valid_document_status",
+        ),
+        CheckConstraint(
+            "stage IN ('parsing', 'ocr', 'figures', 'embedding', 'summary')",
+            name="valid_document_stage",
+        ),
+        CheckConstraint("progress BETWEEN 0 AND 100", name="valid_document_progress"),
+        CheckConstraint("page_count > 0", name="positive_page_count"),
         CheckConstraint(
             "status <> 'ready' OR (page_count IS NOT NULL AND summary IS NOT NULL)",
             name="ready_documents_are_complete",
@@ -163,18 +151,10 @@ class Page(Base):
         ForeignKey("documents.id", ondelete="CASCADE"),
         nullable=False,
     )
-    page_number: Mapped[int] = mapped_column(
-        Integer,
-        CheckConstraint("page_number >= 1", name="positive_page_number"),
-        nullable=False,
-    )
+    page_number: Mapped[int] = mapped_column(Integer, nullable=False)
     is_scanned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     image_path: Mapped[str | None] = mapped_column(Text, nullable=True)
-    ocr_confidence: Mapped[float | None] = mapped_column(
-        Float,
-        CheckConstraint("ocr_confidence BETWEEN 0 AND 1", name="valid_ocr_confidence"),
-        nullable=True,
-    )
+    ocr_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     # Relationships
     document: Mapped["Document"] = relationship("Document", back_populates="pages")
@@ -183,6 +163,8 @@ class Page(Base):
     )
 
     __table_args__ = (
+        CheckConstraint("page_number >= 1", name="positive_page_number"),
+        CheckConstraint("ocr_confidence BETWEEN 0 AND 1", name="valid_ocr_confidence"),
         UniqueConstraint("document_id", "page_number", name="uq_pages_document_page"),
     )
 
@@ -197,11 +179,7 @@ class Chunk(Base):
     )
     document_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
     page_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    kind: Mapped[str] = mapped_column(
-        Text,
-        CheckConstraint("kind IN ('text', 'table', 'figure')", name="valid_chunk_kind"),
-        nullable=False,
-    )
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     embedding: Mapped[list[float]] = mapped_column(Vector(1024), nullable=False)
     tsv: Mapped[str] = mapped_column(
@@ -228,6 +206,7 @@ class Chunk(Base):
             ondelete="CASCADE",
             name="fk_chunks_pages_composite",
         ),
+        CheckConstraint("kind IN ('text', 'table', 'figure')", name="valid_chunk_kind"),
         CheckConstraint(
             """
             num_nonnulls(bbox_x0, bbox_y0, bbox_x1, bbox_y1) = 0
@@ -303,9 +282,7 @@ class CollectionDocument(Base):
         primary_key=True,
     )
 
-    __table_args__ = (
-        Index("collection_documents_doc_idx", "document_id"),
-    )
+    __table_args__ = (Index("collection_documents_doc_idx", "document_id"),)
 
 
 class Conversation(Base):
@@ -365,20 +342,9 @@ class Message(Base):
         ForeignKey("conversations.id", ondelete="CASCADE"),
         nullable=False,
     )
-    role: Mapped[str] = mapped_column(
-        Text,
-        CheckConstraint("role IN ('user', 'assistant')", name="valid_message_role"),
-        nullable=False,
-    )
+    role: Mapped[str] = mapped_column(Text, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    evidence_status: Mapped[str | None] = mapped_column(
-        Text,
-        CheckConstraint(
-            "evidence_status IN ('grounded', 'not_covered')",
-            name="valid_evidence_status",
-        ),
-        nullable=True,
-    )
+    evidence_status: Mapped[str | None] = mapped_column(Text, nullable=True)
     closest_document_ids: Mapped[list[uuid.UUID]] = mapped_column(
         ARRAY(PG_UUID(as_uuid=True)),
         server_default="{}",
@@ -395,6 +361,11 @@ class Message(Base):
     )
 
     __table_args__ = (
+        CheckConstraint("role IN ('user', 'assistant')", name="valid_message_role"),
+        CheckConstraint(
+            "evidence_status IN ('grounded', 'not_covered')",
+            name="valid_evidence_status",
+        ),
         CheckConstraint(
             """
             (role = 'user' AND evidence_status IS NULL)
@@ -428,24 +399,17 @@ class Citation(Base):
         ForeignKey("chunks.id", ondelete="SET NULL"),
         nullable=True,
     )
-    position: Mapped[int] = mapped_column(
-        SmallInteger,
-        CheckConstraint("position >= 1", name="positive_citation_position"),
-        nullable=False,
-    )
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     document_name: Mapped[str] = mapped_column(Text, nullable=False)
-    page_number: Mapped[int] = mapped_column(
-        Integer,
-        CheckConstraint("page_number >= 1", name="positive_citation_page_number"),
-        nullable=False,
-    )
+    page_number: Mapped[int] = mapped_column(Integer, nullable=False)
 
     # Relationships
     message: Mapped["Message"] = relationship("Message", back_populates="citations")
     chunk: Mapped["Chunk | None"] = relationship("Chunk", back_populates="citations")
 
     __table_args__ = (
+        CheckConstraint("position >= 1", name="positive_citation_position"),
+        CheckConstraint("page_number >= 1", name="positive_citation_page_number"),
         UniqueConstraint("message_id", "position", name="uq_citations_message_position"),
         Index("citations_chunk_idx", "chunk_id"),
     )
-

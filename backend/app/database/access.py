@@ -51,4 +51,3 @@ def get_raw_sql_access_filter_clause() -> str:
         "    WHERE cd.collection_id = :collection_id"
         "))"
     )
-

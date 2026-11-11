@@ -5,12 +5,14 @@ Revises:
 Create Date: 2026-11-11 00:00:00.000000
 
 """
+
 from collections.abc import Sequence
 
-from alembic import op
 import pgvector.sqlalchemy
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision: str = "0001_initial_schema"
 down_revision: str | None = None
@@ -31,7 +33,12 @@ def upgrade() -> None:
         sa.Column("display_name", sa.Text(), nullable=False),
         sa.Column("role", sa.Text(), nullable=True),
         sa.Column("last_login_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.CheckConstraint("role IN ('employee', 'editor', 'admin')", name="valid_user_role"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("idp_subject", name="uq_users_idp_subject"),
@@ -52,13 +59,26 @@ def upgrade() -> None:
         sa.Column("stage", sa.Text(), nullable=True),
         sa.Column("progress", sa.SmallInteger(), nullable=True),
         sa.Column("error", sa.Text(), nullable=True),
-        sa.Column("uploaded_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "uploaded_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.CheckConstraint("visibility IN ('shared', 'private')", name="valid_document_visibility"),
-        sa.CheckConstraint("status IN ('uploaded', 'processing', 'ready', 'failed')", name="valid_document_status"),
-        sa.CheckConstraint("stage IN ('parsing', 'ocr', 'figures', 'embedding', 'summary')", name="valid_document_stage"),
+        sa.CheckConstraint(
+            "status IN ('uploaded', 'processing', 'ready', 'failed')", name="valid_document_status"
+        ),
+        sa.CheckConstraint(
+            "stage IN ('parsing', 'ocr', 'figures', 'embedding', 'summary')",
+            name="valid_document_stage",
+        ),
         sa.CheckConstraint("progress BETWEEN 0 AND 100", name="valid_document_progress"),
         sa.CheckConstraint("page_count > 0", name="positive_page_count"),
-        sa.CheckConstraint("status <> 'ready' OR (page_count IS NOT NULL AND summary IS NOT NULL)", name="ready_documents_are_complete"),
+        sa.CheckConstraint(
+            "status <> 'ready' OR (page_count IS NOT NULL AND summary IS NOT NULL)",
+            name="ready_documents_are_complete",
+        ),
         sa.ForeignKeyConstraint(["owner_id"], ["users.id"], ondelete="RESTRICT"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("storage_path", name="uq_documents_storage_path"),
@@ -136,8 +156,18 @@ def upgrade() -> None:
         sa.Column("id", sa.UUID(), server_default=sa.text("gen_random_uuid()"), nullable=False),
         sa.Column("owner_id", sa.UUID(), nullable=False),
         sa.Column("name", sa.String(length=60), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.ForeignKeyConstraint(["owner_id"], ["users.id"], ondelete="RESTRICT"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("owner_id", "name", name="uq_collections_owner_name"),
@@ -162,13 +192,25 @@ def upgrade() -> None:
         sa.Column("user_id", sa.UUID(), nullable=False),
         sa.Column("collection_id", sa.UUID(), nullable=True),
         sa.Column("title", sa.String(length=60), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.ForeignKeyConstraint(["collection_id"], ["collections.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="RESTRICT"),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("conversations_user_idx", "conversations", ["user_id", sa.text("updated_at DESC")])
+    op.create_index(
+        "conversations_user_idx", "conversations", ["user_id", sa.text("updated_at DESC")]
+    )
     op.create_index("conversations_collection_idx", "conversations", ["collection_id"])
 
     # 8. Messages table
@@ -185,9 +227,16 @@ def upgrade() -> None:
             server_default=sa.text("'{}'::uuid[]"),
             nullable=False,
         ),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.CheckConstraint("role IN ('user', 'assistant')", name="valid_message_role"),
-        sa.CheckConstraint("evidence_status IN ('grounded', 'not_covered')", name="valid_evidence_status"),
+        sa.CheckConstraint(
+            "evidence_status IN ('grounded', 'not_covered')", name="valid_evidence_status"
+        ),
         sa.CheckConstraint(
             """
             (role = 'user' AND evidence_status IS NULL)
@@ -229,4 +278,3 @@ def downgrade() -> None:
     op.drop_table("pages")
     op.drop_table("documents")
     op.drop_table("users")
-

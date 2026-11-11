@@ -2,8 +2,8 @@
 
 from app.database.base import Base
 from app.database.models import (
-    Citation,
     Chunk,
+    Citation,
     Collection,
     CollectionDocument,
     Conversation,
@@ -16,8 +16,8 @@ from app.database.session import SessionLocal, engine, get_db
 
 __all__ = [
     "Base",
-    "Citation",
     "Chunk",
+    "Citation",
     "Collection",
     "CollectionDocument",
     "Conversation",
@@ -29,4 +29,3 @@ __all__ = [
     "engine",
     "get_db",
 ]
-
