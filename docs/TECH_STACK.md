@@ -38,8 +38,8 @@ Architecture, server sizing, local model choices, and the LangChain decision are
 | Frontend | **React + TypeScript + Vite** | As in the guide. |
 | UI styling | **Tailwind CSS + shadcn/ui** | Accessible prebuilt components (dialogs, toasts, forms) without a heavy UI framework. |
 | Frontend data / routing | **TanStack Query + React Router** | Handles loading/error states and polling of processing status. |
-| PDF viewer | **react-pdf** (PDF.js wrapper) | Open the cited document at the cited page, with highlighted region where available. |
-| Answer streaming | **Server-Sent Events (SSE)** | Tokens appear as they are generated, so model latency feels shorter. |
+| Document viewer | **Rendered page images (backend-owner selection; frontend review pending)** | Reuse the page-image endpoint for the source panel and document viewer, with metadata-based highlights. No selectable PDF text; no react-pdf dependency required for Prototype 1. |
+| Answer delivery | **Server-Sent Events (SSE)** | Sends `start` and keep-alive pings while waiting; answer text is released only after full validation and persistence. No live display of unvalidated model output. |
 | Reverse proxy / HTTPS | **Caddy** | Serves the frontend, proxies the API, and provides HTTPS on the company network (internal certificate). |
 | Packaging & deployment | **Docker Compose** (Linux server with NVIDIA Container Toolkit) | One command installs the whole system on a company server. |
 | Testing | **pytest + httpx** (backend), **Vitest** (frontend) | Unit + API tests, including access-control tests (no user can retrieve another user's private document). |
@@ -54,10 +54,10 @@ Architecture, server sizing, local model choices, and the LangChain decision are
 
 ```mermaid
 flowchart LR
-    A[Upload PDF<br/>FastAPI · shared or private] --> Q[Redis queue]
+    A[Upload PDF<br/>FastAPI · shared or private] --> B[Save file<br/>server storage]
+    B --> Q[Redis queue]
     Q --> W[RQ worker]
-    W --> B[Save file<br/>server storage]
-    B --> C[PyMuPDF<br/>page count + text-layer check]
+    W --> C[PyMuPDF<br/>page count + text-layer check]
     C -->|digital page| D[Docling<br/>layout, text, tables, figures]
     C -->|scanned page| E[Docling + Tesseract eng<br/>OCR]
     E --> D
@@ -88,19 +88,21 @@ flowchart LR
     P --> R[Hybrid search<br/>pgvector + Postgres FTS<br/>merged with RRF]
     R --> S[Reranker<br/>top 20 → top 5]
     S --> T{Any hit is a<br/>figure / table / scanned page?}
-    T -->|no| U[Answer LLM<br/>evidence only]
+    T -->|no| U[Answer LLM<br/>evidence only<br/>buffer complete output]
     T -->|yes| V[VLM<br/>cropped image + question]
     V --> U
     U --> W[Citation check<br/>each citation must map to a retrieved chunk]
-    W --> X[Stream answer + citations<br/>SSE → React]
+    W --> X[Save validated answer<br/>then deliver text + citations via SSE]
     S -->|best score below threshold| Y[Not-covered response<br/>no generated answer<br/>+ closest documents in the same scope]
     U -->|model replies NOT_COVERED| Y
+    W -->|no valid citations| Y
 ```
 
 Key rules:
 
 - Before saving the question or retrieving evidence, FastAPI verifies ownership of the conversation and any selected collection. Retrieval searches **ready documents that are shared or owned by the signed-in user, restricted to the selected collection if any**. Both vector and keyword searches enforce all these filters in SQL, never in the prompt. Closest-document suggestions use the same scope.
 - The LLM cites evidence by **chunk ID**; the backend turns chunk IDs into document name + page. Any citation that does not match a retrieved chunk is dropped.
+- Buffer the complete answer and finish citation validation before exposing text. Persist the validated answer or not-covered message before delivery. SSE confirms the saved question and sends keep-alive pings during the wait; it does not show raw model generation. A rejected answer produces not-covered without any answer tokens.
 - **Strict grounding — ungrounded answers are blocked** (per PLAN.md). Two checks:
   1. **Before generation:** if the best reranker score is below a threshold (`MIN_RELEVANCE_SCORE`, tuned on the evaluation set), the LLM is not called for an answer.
   2. **During generation:** the prompt tells the model to reply only `NOT_COVERED` when the evidence does not answer the question. The backend detects this and also blocks.
@@ -155,7 +157,7 @@ sequenceDiagram
 | `collections` | id, owner_id, name, created_at, updated_at |
 | `collection_documents` | collection_id, document_id |
 
-Collections and `conversations.collection_id` are included directly in the initial schema from day one (see [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md) and detailed schema in [DATABASE.md](me/DATABASE.md)), scoping retrieval without requiring a separate migration later.
+Collections and `conversations.collection_id` are included directly in the initial schema from day one (see [COLLECTIONS_PLAN.md](COLLECTIONS_PLAN.md) and detailed schema in [DATABASE.md](diagrams/DATABASE.md)), scoping retrieval without requiring a separate migration later.
 
 ```mermaid
 erDiagram

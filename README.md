@@ -30,7 +30,7 @@ The backend currently exposes only a health check, and the frontend uses sample 
 | Models | Ollama (local) — Qwen3 (answers), Qwen2.5-VL (visual QA) |
 | Jobs | RQ + Redis |
 | Auth | Keycloak (OIDC), PyJWT |
-| Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui, react-pdf |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui, page-image viewer |
 | Deployment | Docker Compose, Caddy |
 
 Full reasoning: [docs/TECH_STACK.md](docs/TECH_STACK.md).

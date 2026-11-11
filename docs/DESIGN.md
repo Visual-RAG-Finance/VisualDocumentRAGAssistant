@@ -165,11 +165,11 @@ Motion explains what changed. It stays quick and subtle, and comes from tokens i
 - **What moves:** dialogs and menus scale and fade, the drawer and source panel slide, the desktop sidebar and chat groups change size, and pages fade.
 - **Hover and selection:** colors ease over 120ms.
 - **Reduced motion:** the system's reduced motion setting turns all of this off.
-- **Streaming answers:** text doesn't animate word by word, because the stream already shows progress.
+- **Answer waiting and delivery:** show the waiting state while the complete answer and citations are validated. SSE `start` and keep-alive pings do not display answer text. Append answer fragments only after backend validation and persistence, without an added word-by-word animation. Never briefly show unvalidated text before replacing it with not-covered.
 
-## 9. Open decisions
+## 9. Recorded viewer decision
 
-- **Viewer technology:** this design shows rendered page images in the source panel and document viewer, while [TECH_STACK.md](TECH_STACK.md) lists react-pdf. Recommended: use page images only and drop react-pdf. Team to confirm.
+- **Viewer technology:** the backend owner selected rendered page images on 11 November 2026 for both the source panel and full-document page viewer. Reuse the PNG image endpoint and metadata-based citation highlights in [API_CONTRACT.md](API_CONTRACT.md) §4; react-pdf is not required for Prototype 1. Page images do not provide selectable PDF text or native PDF text search. Final frontend-owner review of this interface remains pending.
 
 ## 10. Out of scope
 
