@@ -1,6 +1,6 @@
 # API Contract — Frontend and Backend
 
-**Status:** Draft for final owner review. Only `GET /api/health` is implemented in the backend; the frontend still uses browser placeholders (`frontend/src/mocks/`). This document defines target behavior, including work not yet implemented. Backend-owner decisions are recorded in [§9](#9-open-items), including page images, a configurable 50 MiB upload limit, and a local app users list. Final backend/frontend owner review of the complete revision remains pending.
+**Status:** The frontend owner approved the contract walkthrough on 12 November 2026. The team approved the document access policy on the same date. See [§9](#9-open-items) for the review record and backend-owner decisions. Only `GET /api/health` is implemented in the backend. The frontend uses browser placeholders (`frontend/src/mocks/`).
 
 **Scope:** Prototype 1 answers English questions about annual reports and financial statements, including figure lookup, explanation, comparison, and calculation from cited values. The final system must also answer English questions about Khmer PDFs and Khmer questions about English PDFs, in the question's language. Financial advice and forecasts are out of scope. The existing browser placeholders are UI examples, not Finance acceptance tests.
 
@@ -42,7 +42,7 @@ All application HTTP errors use `Content-Type: application/json` and the same tw
 | 500 | Unexpected backend failure | Shows a generic error; never exposes internal details |
 | 503 | Model or a required service is unavailable | Shows a safe service error; Chat - Error during answering |
 
-Another user's private document, conversation, message, or collection returns `404`, not `403`, including for admins. Authorization must be checked before returning resource-specific state errors such as `409`.
+Missing or inaccessible documents return the same `404`. Conversations, messages, and collections are accessible only to their owners, including when the requester is an Admin. Authorization must be checked before returning resource-specific state errors such as `409`.
 
 Stable error codes:
 
@@ -50,7 +50,7 @@ Stable error codes:
 | :---- | :---- | :---- |
 | 400 | `bad_request` | Unparseable request other than JSON/body validation handled as `422` |
 | 401 | `unauthorized` | Missing, invalid, or expired token |
-| 403 | `no_role`, `editor_required`, `admin_required` | User has no application role, or lacks the role required by the action |
+| 403 | `no_role`, `editor_required`, `admin_required`, `document_management_required` | User has no application role, or lacks the role required by the action |
 | 404 | `document_not_found`, `conversation_not_found`, `message_not_found`, `collection_not_found`, `not_found` | Missing or inaccessible resource; page-image failures use `document_not_found`; unmatched API paths use `not_found` |
 | 405 | `method_not_allowed` | Method is not supported for this path; preserve the framework's `Allow` header |
 | 409 | `not_failed` | Document retry requested when status is not `failed` |
@@ -60,6 +60,7 @@ Stable error codes:
 | 413 | `file_too_large` | Upload exceeds the configured limit |
 | 415 | `not_a_pdf` | Supplied file is not an accepted PDF |
 | 422 | `invalid_name`, `invalid_documents`, `invalid_question` | Collection-name, document-selection, or question validation |
+| 422 | `invalid_audience` | The requested audience contains invalid or unavailable employee or group IDs, or includes grants with company-wide visibility |
 | 422 | `validation_error` | Other request/body/path/query validation, including malformed JSON |
 | 500 | `internal_error` | Unexpected failure, with a generic message |
 | 503 | `model_unavailable`, `service_unavailable` | Answer/vision model or another required dependency is unavailable |
@@ -76,7 +77,13 @@ For example, an invalid question returns HTTP `422` with:
 
 ```ts
 type Role = "employee" | "editor" | "admin";
-type Visibility = "shared" | "private";
+type Visibility = "shared" | "private"; // shared = company-wide; private = restricted
+
+interface DocumentAudience {
+  visibility: Visibility;
+  user_ids: string[];
+  group_ids: string[];
+}
 type DocumentStatus = "uploaded" | "processing" | "ready" | "failed";
 
 interface Document {
@@ -94,6 +101,7 @@ interface Document {
   can_delete: boolean;
   can_retry: boolean;
   can_add_to_collection: boolean;
+  can_manage_access: boolean;  // Owning Editor or Admin, regardless of processing status
   collection_ids: string[];   // Only this user's collections
 }
 
@@ -124,7 +132,7 @@ interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
-  evidence_status: "grounded" | "not_covered" | null;  // null on user messages
+  evidence_status: "grounded" | "not_covered" | "unavailable" | null;  // unavailable is returned after an access check
   citations: Citation[];
   closest_documents: ClosestDocument[];  // Empty unless not_covered
   created_at: string;
@@ -151,7 +159,7 @@ interface Collection {
 Rules:
 
 - **Citations come from metadata.** The backend builds every `Citation` from a retrieved chunk. No field is parsed from model text.
-- **`can_*` flags come from the backend.** The UI uses them to show or hide actions, so role rules are not written twice. The backend still checks the role on every action.
+- **`can_*` flags come from the backend.** The UI uses them to show or hide actions, so role rules are not written twice. The backend checks the role and document permissions on every action.
 
 ## 3. Session
 
@@ -185,7 +193,7 @@ The role always comes from the verified token. If a token has several roles, the
 
 ### `GET /api/scope`
 
-Counts for the greeting line, using ready documents only and the same access filter as retrieval.
+Counts for the greeting line, using ready documents only and the same access filter as retrieval. `shared_documents` counts company-wide documents and `private_documents` counts all accessible restricted documents, including those granted to the user or one of their groups.
 
 ```json
 { "shared_documents": 3, "private_documents": 2 }
@@ -204,17 +212,23 @@ Counts for the greeting line, using ready documents only and the same access fil
 
 Returns `Document` items, newest first.
 
-- `accessible` returns shared documents and the user's own private documents.
-- `all` adds `owner` and includes other users' private documents with `can_open`, `can_delete`, `can_retry`, and `can_add_to_collection` set to `false`. Their `collection_ids` is empty; status inspection never grants content or collection access.
+- `accessible` returns documents the user may read under the document access rule below. Admins can read all documents.
+- `all` is Admin-only and adds `owner`. A document's processing status still determines which actions are available.
 - `collection_id` narrows the list to that personal collection, after verifying ownership (`404 collection_not_found` otherwise). It never grants document access. Processing/failed documents remain visible in this management list; readiness filtering applies to answer retrieval.
 
 The Documents page polls this endpoint every 3 seconds while any row is `uploaded` or `processing`.
+
+### Document access
+
+A signed-in user with an app role can read a document if they are an Admin, own it, it is company-wide (`shared`), or it is restricted (`private`) and grants access to the user or one of their verified groups. An Editor can manage only documents they own. An Admin can manage any document. Management covers audience changes, retry, and deletion. Collection membership only narrows search. It grants no document permissions.
+
+Use the current verified Keycloak token for role and group membership. The server maps the token subject to the local user ID and recognizes the configured Keycloak group identifiers. Missing group claims mean an empty group list. Client-supplied role or membership values have no authority.
 
 ### `POST /api/documents`
 
 `multipart/form-data` with required `file` (PDF) and `visibility` (`shared` or `private`), plus optional `collection_id`. Validate collection ownership before creating the document; an invalid or inaccessible collection gives `404 collection_not_found` with no upload side effects. Returns `201` with a `Document` in status `uploaded`; when a collection was selected, the response includes that link. The handler saves the file and queues the job. It does no parsing.
 
-Errors: `403` if a user without the editor or admin role chooses `shared`, `413`, and `415`.
+Require Editor or Admin for any upload. The uploader is responsible for choosing approved company PDFs. A Normal User receives `403 editor_required` before a document is published or a job is queued. The uploader becomes the owner. A `private` upload starts with empty grants. Manage named grants through the audience endpoint after upload. Other upload errors include `413 file_too_large` and `415 not_a_pdf`.
 
 **File-size limit:** the initial default is **50 MiB = 52,428,800 bytes per PDF**. Keep the existing config name `MAX_UPLOAD_MB`, with default `50` and an explicit conversion of `MAX_UPLOAD_MB * 1024 * 1024` bytes. Despite the config name, the unit is MiB (1,048,576 bytes), not decimal MB. This is a configurable starting limit, not a benchmarked processing-capacity guarantee.
 
@@ -226,25 +240,33 @@ Returns one `Document`, or `404` if `can_open` would be `false`. Used by the doc
 
 ### `DELETE /api/documents/{id}`
 
-Returns `204`. Removes the file, extracted text, embeddings, and page images. Citations to it remain in chat history with `available: false`.
+Returns `204`. Removes the file, extracted text, embeddings, and page images. Citations to it remain in authorized chat history with `available: false`. Retain the source's access record for saved-answer checks.
 
-Errors: `403` if the user may see the document but not delete it, and `404` otherwise. It also works while a document is processing: the job must stop without recreating any data.
+Errors: `403 document_management_required` if the requester can read the document and lacks management permission. Missing or inaccessible documents return `404 document_not_found`. It also works while a document is processing: the job must stop without recreating any data.
 
 ### `POST /api/documents/{id}/retry`
 
-Verify the token and document-management permission before checking status. Returns `202` with the updated `Document` after queueing processing. Errors: `404 document_not_found` for missing/inaccessible documents, `403 editor_required` when an employee tries to retry a shared document, and `409 not_failed` unless status is `failed`.
+Verify the token and document-management permission before checking status. Returns `202` with the updated `Document` after queueing processing. Errors: `404 document_not_found` for missing/inaccessible documents, `403 document_management_required` when the requester can read the document and lacks management permission, and `409 not_failed` unless status is `failed`.
 
 ### `PUT /api/documents/{id}/collections`
 
 Takes `{ "collection_ids": ["col1", "col2"] }` and returns `200` with the updated `Document`. Replaces only this user's collection links; an empty array removes all of this user's links. It does not copy the document or change its owner/visibility. Verify document access and ownership of every named collection before making any changes. Return `404 document_not_found` or `404 collection_not_found` for a missing/inaccessible resource; invalid body shapes return `422 validation_error`.
 
+### `GET /api/documents/{id}/audience` and `PUT /api/documents/{id}/audience`
+
+An owner with the Editor role or an Admin can read or replace the audience. `GET` returns `200` with `DocumentAudience`. `PUT` takes the same shape, replaces the complete audience atomically, and returns `200` with the saved audience. For `shared`, both ID arrays must be empty. For `private`, empty arrays allow only the owner and Admins. Deduplicate IDs and validate them before replacing any grants. Missing or inaccessible documents return `404 document_not_found`. A reader without management permission gets `403 document_management_required`. Invalid audience selections return `422 invalid_audience`.
+
+### `GET /api/document-audience-options`
+
+Editor or Admin only. Return `200` with `{ users: { items: [{ id, display_name, email }], total }, groups: [{ id, name }] }`. User options come from local app users. Apply the standard pagination to users. Group options are the existing Keycloak groups configured for document grants. A Normal User receives `403 editor_required`.
+
 ### `GET /api/documents/{id}/pages/{page_number}/image`
 
-Returns the rendered page as `image/png` with `Cache-Control: private`. `page_number` starts at 1.
+Returns the rendered page as `image/png` with `Cache-Control: private, no-store`. `page_number` starts at 1.
 
-**Viewer choice selected by backend owner:** use rendered page images for the source panel and full-document page viewer in Prototype 1. Highlight citations with metadata bounding boxes. The frontend does not need react-pdf or a raw-PDF download endpoint for this viewer. Image pages do not provide selectable PDF text or native PDF text search; RAG question answering remains separate from viewer navigation. Final frontend review must confirm this interface.
+**Viewer choice selected by backend owner:** use rendered page images for the source panel and full-document page viewer in Prototype 1. Highlight citations with metadata bounding boxes. The frontend does not need react-pdf or a raw-PDF download endpoint for this viewer. Image pages do not provide selectable PDF text or native PDF text search; RAG question answering remains separate from viewer navigation.
 
-Uses the same access rule as retrieval: `visibility = 'shared' OR owner_id = :current_user_id`. An admin gets no exception for other users' private documents. Returns `404` if the page does not exist, has not been rendered, or may not be accessed.
+Uses the document access rule above, including access for Admins. Returns `404` if the page does not exist, has not been rendered, or may not be accessed.
 
 The browser's `<img>` cannot send a Bearer token, so the frontend fetches the image as a blob and displays an object URL. The highlight is drawn over the image from `Citation.bbox`, and the same approach covers figures, tables, and scanned pages.
 
@@ -263,11 +285,11 @@ Conversations are private to their owner, including from admins.
 
 The backend sets `title` from the first question, cut to 60 characters. The model is not called for titles.
 
-If the last message is from the user, that question has no answer, and the UI shows the Chat - Error state with Try again. This also covers a page reload or a lost connection.
+If the last message is from the user, that question has no answer, and the UI shows the Chat - Error state with Try again. For each saved assistant answer, check access to every source used for generation, including evidence inherited from earlier answers. If any source is inaccessible, return the message's ID, role and timestamp with `evidence_status: "unavailable"`, `content: "This answer is unavailable."`, and empty `citations` and `closest_documents` arrays. Keep the question and other authorized messages visible. Exclude hidden answers from future model context. Apply the check again on each read, so a later grant can restore an answer. This also covers a page reload or a lost connection. Return conversation details with `Cache-Control: private, no-store`.
 
 ### Collections
 
-Collections are personal, including from admins. Their document membership does not grant access to another user's private documents.
+Collections are personal, including from Admins. Filter document IDs, names, and counts against current document access whenever returning a collection.
 
 | Endpoint | Request / result |
 | :---- | :---- |
@@ -287,7 +309,7 @@ Validate the full request before changing membership. Trim names and require 1 t
 { "content": "What was total revenue in 2025?" }
 ```
 
-Trim `content`, then require 1 to 4000 characters (`422 invalid_question`). Verify the token, conversation ownership, and any selected collection ownership before saving the question. A selected collection with no ready, accessible documents returns `409 no_ready_documents` before a stream is opened. Retrieval and closest-document suggestions share the same scope: ready documents that are shared or owned by the user, narrowed to the selected collection if any.
+Trim `content`, then require 1 to 4000 characters (`422 invalid_question`). Verify the token, conversation ownership, and any selected collection ownership before saving the question. A selected collection with no ready, accessible documents returns `409 no_ready_documents` before a stream is opened. Retrieval and closest-document suggestions share the same scope: ready documents allowed by the document access rule, narrowed to the selected collection if any.
 
 ### `POST /api/messages/{id}/retry`
 
@@ -327,19 +349,20 @@ data: {"code":"model_unavailable","message":"The answer service is unavailable."
 | `citations` | `{ "citations": Citation[] }` | Citations that passed the check |
 | `not_covered` | `{ "message": "...", "closest_documents": ClosestDocument[] }` | Saved not-covered outcome; no answer tokens precede it |
 | `error` | `{ "code": "model_unavailable", "message": "..." }` | Discard partial text and show Chat - Error |
-| `done` | `{ "message": Message }` | Terminal success: the final saved assistant message; replace any delivery fragments with it |
+| `done` | `{ "message": Message }` | Terminal success. Replace any delivery fragments with the authorized view of the saved assistant message |
 
 Allowed orders:
 
 ```text
 Grounded:     start, token*, citations, done
 Not covered:  start, not_covered, done
+Unavailable:  start, done (saved answer hidden after source access changes)
 Failed:       start, zero or more nonterminal events, error
 ```
 
 `token*` means zero or more validated text fragments. `start` occurs exactly once. `token` and `not_covered` are mutually exclusive paths: rejecting the buffered answer never results in replacing already shown answer text. After `citations` or `not_covered`, only `done` or `error` may follow. A generation, validation, or persistence failure emits no answer text. A later delivery failure can occur after a complete answer is saved; refetch to resolve its state. `done` and `error` are mutually exclusive terminal events: close the stream after either, with no further events. EOF without either means the client must refetch to discover the saved state.
 
-For a grounded outcome, `citations` contains at least one validated citation, and `done.message.evidence_status` is `grounded`. For a not-covered outcome, `done.message.evidence_status` is `not_covered`, `citations` is empty, and `closest_documents` contains at most three documents from the same scope (possibly none). Persist the complete assistant message before releasing `token`, `citations`, or `not_covered`; `done.message` is the authoritative version.
+For a grounded outcome, `citations` contains at least one validated citation, and `done.message.evidence_status` is `grounded`. For a not-covered outcome, `done.message.evidence_status` is `not_covered`, `citations` is empty, and `closest_documents` contains at most three documents from the same scope (possibly none). Persist the complete assistant message and all source IDs supplied for generation, including inherited evidence, before releasing `token`, `citations`, or `not_covered`. Recheck access before delivery. If a source has become inaccessible, deliver the unavailable message in `done` with no answer fragments or citations. `done.message` is the authoritative version.
 
 All delivery events come from that same saved message: when `token` events are sent, their concatenated text equals `done.message.content`; `citations.data.citations` has the same ordered values as `done.message.citations`. For not-covered, the notice's `message` equals `done.message.content` and its ordered `closest_documents` equals `done.message.closest_documents`. No rewriting or renumbering occurs at `done`.
 
@@ -387,9 +410,10 @@ Admin only. **Source selected by backend owner:** the local `users` table, newes
 
 In addition to the tests required by [AGENTS.md](../AGENTS.md) §5:
 
-- One user gets `404` for another user's private document, page image, and conversation.
-- An admin gets `404` for another user's private page image, and sees status only with `scope=all`.
-- An employee gets `403` when uploading or deleting a shared document.
+- A user without a matching grant gets `404` for a restricted document and its pages. Admins can access all documents and pages. Another user's conversation remains inaccessible to every role.
+- Only Editor and Admin can upload, including restricted uploads. Test Editor ownership, Admin overrides, and rejection of audience changes by other readers.
+- Test direct grants, group grants, revocation, and role checks for lists, page images, both retrieval branches, and closest-document suggestions. Reject an invalid audience replacement without changing existing grants.
+- Revocation hides affected history and excludes its evidence from model context. Cover an uncited source and an answer that inherited evidence from a previous turn.
 - A citation to a non-retrieved chunk is dropped, and an answer left with no citations produces `not_covered`.
 - A low relevance score and a `NOT_COVERED` reply both produce `not_covered`, and neither sends the word `NOT_COVERED` in a `token`.
 - Chunk IDs never appear in `token` text.
@@ -419,49 +443,34 @@ The detailed [database design](diagrams/DATABASE.md) already specifies the times
 | `messages.closest_document_ids` | Reopened chats still show closest documents. Looked up when read, with the access filter, so deleted documents disappear and their summaries are not kept |
 | `MAX_UPLOAD_MB` config value | Default `50`, measured in MiB; `413` above 52,428,800 PDF bytes. Not yet present in backend settings or `.env.example` |
 | `IDENTITY_ADMIN_URL` config value | The Open Keycloak link |
+| Configured document groups | Keycloak group identifiers and labels for the audience picker and verified membership checks |
 | Normalized HTTP/validation errors | The selected `{ code, message }` body is not FastAPI's default |
 | Streaming HTTP headers and terminal-event handling | The backend has no SSE endpoint yet |
 
-Current frontend/mock gaps: the mock viewer returns SVG while this contract requires PNG; `assertOk` cannot interpret FastAPI's raw `detail` validation body; the stream parser does not validate event payload shapes and its CRLF normalization can fail when `\r` and `\n` arrive in separate chunks. The stream hook relies on connection close/refetch after an `error` event. The mock failure path sends text before an error, and mock success delivery does not model the new buffer/validate/persist gate. The Admin page currently labels `last_login_at` as "Last active"; the agreed meaning is application sign-in. The mock's 50 MiB threshold matches the selected default but is not connected to backend configuration. Align these implementations and tests when connecting the real backend.
+Current frontend/mock gaps: the mock viewer returns SVG while this contract requires PNG; `assertOk` cannot interpret FastAPI's raw `detail` validation body; the stream parser does not validate event payload shapes and its CRLF normalization can fail when `\r` and `\n` arrive in separate chunks. The stream hook relies on connection close/refetch after an `error` event. The mock failure path sends text before an error, and mock success delivery does not model the new buffer/validate/persist gate. The Admin page currently labels `last_login_at` as "Last active"; the agreed meaning is application sign-in. The mock's 50 MiB threshold matches the selected default but is not connected to backend configuration. The current mocks still use the previous upload and document access rules. Align the frontend types, mocks, and tests when implementing the approved audience model.
 
 ### Owner review
+
+The frontend owner approved the contract walkthrough on 12 November 2026, as reported by the backend owner.
 
 | Item | Status |
 | :---- | :---- |
 | Consistent `{ code, message }`, including `422` | Selected by backend owner on 10 November 2026 |
 | Wait for full answer/citation validation before text delivery | Selected by backend owner; model output is buffered and the final message is persisted before delivery |
 | One active answer request per conversation, including retries | Selected by backend owner; competing requests return `409 answer_in_progress` |
-| Rendered page-image viewer | Selected by backend owner on 11 November 2026; frontend review pending |
+| Rendered page-image viewer | Selected by backend owner on 11 November 2026 |
 | Initial upload limit | Selected by backend owner on 11 November 2026: configurable 50 MiB per PDF |
 | Admin users list source | Selected by backend owner on 11 November 2026: local app users; Keycloak still manages accounts/roles |
-| Endpoint/type and status-code tables | Draft prepared for backend/frontend owner review |
-| SSE payloads, framing, ordering, completion, and recovery | Draft prepared for backend/frontend owner review |
-| Final contract approval | Pending backend/frontend owner review of this revision |
-
-### Proposed editor-managed document access
-
-The backend owner selected the following role rules for the revised access model. Normal User is the label for the existing `employee` role.
-
-| App role | Responsibilities |
-| :---- | :---- |
-| Normal User (`employee`) | Use conversations and open sources they have permission to view. |
-| Editor (`editor`) | Use conversations, upload approved company PDFs, and grant or revoke access to documents they own. |
-| Admin (`admin`) | Manage users and documents, read every document, search all ready documents, change any document's audience, upload approved company PDFs, and assign the Editor role through Keycloak using identity administration permissions. |
-
-PDF upload requires the Editor or Admin role, regardless of the requested audience. A signed-in Normal User receives `403 editor_required` before the backend publishes a document or queues processing, including for an attempted private upload. This replaces the earlier proposal to retain private employee uploads.
-
-The uploader is the document owner. Editors can grant or revoke access for named employees, existing groups, or company-wide audiences on documents they own. Admins can change the audience of any document and have content access to every document regardless of its assigned audience. Apply the same access rule to document lists, page images, retrieval, and citations. Readiness and any selected search scope still apply to retrieval.
-
-**Saved answers after revocation.** If a user loses access to a document that an answer used, hide the entire saved assistant answer and its citations for that user. Keep the question and other authorized messages visible. Show a neutral unavailable message in place of the hidden answer. Use the source documents supplied as evidence to determine which answers are affected, including sources brought in through conversation context. Apply the same check before using saved answers as context for new questions.
-
-This proposal changes the access model in [AGENTS.md](../AGENTS.md) §3. Once the team agrees, update the role rules, document permission model, and API together.
+| Endpoint/type and status-code tables | Covered by the approved walkthrough |
+| SSE payloads, framing, ordering, completion, and recovery | Covered by the approved walkthrough |
+| Document access policy | Team approved on 12 November 2026 |
 
 ### Recorded backend-owner decisions
 
-1. **Page images — selected.** Use the PNG page-image endpoint in §4 for Prototype 1, matching [DESIGN.md](DESIGN.md) §9. Frontend review of this selected interface is still pending.
+1. **Page images — selected.** Use the PNG page-image endpoint in §4 for Prototype 1, matching [DESIGN.md](DESIGN.md) §9.
 2. **Admin users list — selected.** Read from the local `users` table; only app users appear. Keep account and role management in Keycloak and authorize from verified tokens.
 3. **Answer delivery — selected.** Buffer the complete answer and validate its citations before showing text. Keep SSE `start` and pings during the wait, then deliver only validated, persisted content. Live display of model generation and late not-covered replacement are not part of the approved policy.
 4. **Upload size limit — selected.** Start with `MAX_UPLOAD_MB=50`, explicitly measured in MiB, and count actual PDF bytes as specified in §4. Revisit the configurable value after testing representative financial reports.
 5. **Concurrent questions in one conversation — selected.** Apply the single-active-request rule and `409 answer_in_progress` in §6 on the server; the frontend's one-at-a-time UI is not a server guarantee.
 
-For final review, the frontend owner should confirm the error-code/field mapping, waiting and validated-delivery states, terminal-event/refetch behavior, page-image interface, and handling of `409 answer_in_progress`. Backend review should confirm endpoint payloads/statuses and the upload-size boundary. Approval of this contract does not claim those endpoints or client adjustments are already implemented.
+For implementation handoff, check the audience picker and unavailable history state alongside the error-code mapping, waiting and delivery states, stream recovery, page images, and `409 answer_in_progress`. Verify endpoint payloads, status codes, and the upload-size boundary during implementation.

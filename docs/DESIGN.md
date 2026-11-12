@@ -104,15 +104,15 @@ Designed at 1440×900 and adapted to smaller screens. See [Screen sizes](#screen
 | Not-covered notice | `bg-panel` card with title and one sentence, followed by 3 closest-document cards (name, stored summary, visibility) |
 | Document row | name, visibility, status, pages, uploaded; status dot ● ready, ○ processing with stage and progress; admins also see owner |
 | Dialog | white, radius 14, 24 padding, over `scrim` |
-| Option card | Private / Shared choice; disabled state at 55% opacity with the reason |
-| Greeting scope line | small pill: "Searching N shared documents and M of yours" |
+| Option card | Company-wide / Restricted choice for Editor or Admin uploads |
+| Greeting scope line | small pill: "Searching N company-wide documents and M restricted documents" |
 
 ## 5. Screens and states
 
 | Screen | Required states |
 | :----- | :-------------- |
 | **Chat** | new/empty · streaming · answer with citations · source panel open (page, figure/table crop, scanned page) · not-covered · backend or model unavailable · citation to deleted document · delete conversation confirm |
-| **Documents** | list · empty · processing with progress · failed with retry · search and shared/private filter · row actions menu · upload dialog · delete confirm · admin view of all documents |
+| **Documents** | list · empty · processing with progress · failed with retry · search and company-wide/restricted filter · row actions menu · upload dialog · delete confirm · admin view of all documents |
 | **Document viewer** | page image, thumbnails or next/previous, page number, back to list |
 | **Admin** (admin only) | read-only users and roles list, note that changes are made in Keycloak · loading · empty · error |
 | **Auth** | redirect to Keycloak (no form of ours) · session expired · no access / no role |
@@ -126,17 +126,17 @@ Until Keycloak is connected, the frontend uses mock sign-in and sign-up screens 
 These came from checking the prototype against [PLAN.md](PLAN.md). They need frames before the team review:
 
 - Conversation item menu and delete conversation confirm.
-- "My documents" and "All documents" switch, owner column, error details, and other users' private rows in Documents - Admin.
+- "My documents" and "All documents" switch, owner column, error details, and all document audiences in Documents - Admin.
 
 ## 6. Role rules the UI must show
 
 | Role | Documents | Chat |
 | :--- | :-------- | :--- |
-| employee | Upload and delete own private documents; Shared option disabled with "Needs the editor role"; delete disabled with its reason on shared rows | Own conversations only; can delete them |
-| editor | Same, plus upload and delete shared documents; update a shared document by deleting it and uploading the new version | Same |
-| admin | Same as editor, plus the Admin page in the nav and the status, errors, and owner of all documents; another user's private row shows status only, with no open, delete, or retry actions | Same |
+| Normal User | Open authorized documents and cited pages. Upload and document management actions require an elevated role. | Own conversations only; can delete them |
+| Editor | Upload and manage the audience, retry, and deletion of owned documents. Read other documents when granted access. | Same |
+| Admin | Upload, read, search, and manage any document. Use the Admin page and assign Editor roles through Keycloak. | Same |
 
-Prototype frames for these rules: Documents - Employee (shared row locked: disabled actions button with the tooltip "Only editors and admins can delete shared documents"), Documents - Filter, menu, failed (employee's own private row menu), Documents - Editor (shared row menu with Delete), Documents - Admin (Admin nav active, shared row menu), and Admin - Not allowed (an employee opening the Admin page).
+For a restricted audience, Editors and Admins select named users and existing groups using the audience options API. Only show audience management when the backend returns `can_manage_access`. An unavailable saved answer renders a neutral placeholder with no content or citations.
 
 The UI hides or disables by role for clarity only. The backend enforces access (see [AGENTS.md](../AGENTS.md) §3).
 

@@ -12,7 +12,7 @@ The backend currently exposes only a health check, and the frontend uses sample 
 
 - Sign-in with the company account (SSO via OpenID Connect; Keycloak in the prototype)
 - Roles: **admin**, **editor**, **employee**
-- Shared company knowledge base (managed by editors/admins) + private documents per employee
+- Company financial PDFs uploaded by Editors and Admins, with company-wide or restricted document audiences
 - PDF processing: text extraction, scanned-page OCR, layout, tables, figures
 - Hybrid search (vector + keyword) with reranking, filtered to what the user may see
 - Visual question answering on charts, tables, and diagrams

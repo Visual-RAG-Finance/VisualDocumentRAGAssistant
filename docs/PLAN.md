@@ -4,7 +4,7 @@ Group 24 · Capstone project plan
 
 ## What it is
 
-A web-based Finance Visual Document RAG Assistant that lets employees upload financial PDFs, ask questions in natural language, and receive AI-generated answers grounded in the documents — complete with page-level source references. Prototype 1 must read annual reports and financial statements and answer questions that find a figure, explain evidence, compare figures or periods, or calculate from figures in the documents. It does not give financial advice or forecasts.
+A web-based Finance Visual Document RAG Assistant that lets Editors and Admins upload company financial PDFs and lets authorized employees ask questions in natural language, and receive AI-generated answers grounded in the documents — complete with page-level source references. Prototype 1 must read annual reports and financial statements and answer questions that find a figure, explain evidence, compare figures or periods, or calculate from figures in the documents. It does not give financial advice or forecasts.
 
 The system extracts text from digital PDFs, applies OCR to scanned pages, retrieves relevant passages and visual content (especially financial tables and charts), and uses language and vision-language models for selected visual interpretation. Evaluation checks financial values together with their currencies, units, and reporting periods.
 
@@ -36,7 +36,7 @@ Khmer and bilingual support are future deliverables; current development focuses
 - On-premise deployment: one installation runs inside a single company's network, used by that company's employees. Company data never leaves the company.
 - Sign-in through the company's identity provider (single sign-on via OpenID Connect; Keycloak stands in for the company directory in the prototype). Every user must sign in; there is no public self sign-up.
 - Roles: admin, editor, and employee.
-- A shared company knowledge base (documents every employee can search) plus private documents each employee can upload for themselves.
+- A company knowledge base with documents published by Editors and Admins. Each document can be company-wide or restricted to its owner and selected employees or groups. Admins can access all documents.
 - PDF upload and processing pipeline with page counting and metadata preservation.
 - Text extraction from digital PDFs and OCR for scanned pages.
 - Semantic search via embeddings and a vector database to retrieve relevant passages and their source pages.
@@ -53,8 +53,7 @@ Khmer and bilingual support are future deliverables; current development focuses
 - Financial advice and forecasts.
 - Training language or vision-language models from scratch (existing pretrained models only).
 - Broad, general-purpose visual interpretation across all document types — visual handling is limited to a manageable set of examples.
-- Shared conversations and real-time collaboration (documents can be shared company-wide, conversations stay private).
-- Department- or group-level document permissions (only company-wide and private for now).
+- Shared conversations, shared personal collections, and real-time collaboration. Document audiences can include existing company groups.
 - Serving several companies from one installation (each company gets its own installation).
 
 - Production-scale deployment; the deliverable is a working prototype.
@@ -63,25 +62,26 @@ Khmer and bilingual support are future deliverables; current development focuses
 
 - A local user record linked to the company identity provider (identity ID, name, email, role). No passwords are stored by our application.
 - History of conversation, tied to the user's account and kept until the user chooses to delete it.
-- Uploaded PDF files and their document metadata (file name, page count, page numbers, owner, visibility: shared or private, processing stage and progress). Files are stored on the company's own server, not in the cloud.
+- Uploaded PDF files and their document metadata (file name, page count, page numbers, owner, company-wide or restricted audience, processing stage and progress). Files are stored on the company's own server, not in the cloud.
 - Extracted text and OCR output, stored with page-level references to support source tracking.
 - Embeddings of text passages (and selected visual content) stored in a vector database for semantic retrieval.
 - Page images or references for visual content used in multimodal interpretation.
-- Generated answers linked to their supporting document pages and citations.
+- Generated answers linked to page citations and the document evidence supplied to generation, including evidence inherited from saved answers used as context.
 - Evaluation artifacts: the test question set, expected answers, supporting pages, and measured results (retrieval quality, correctness, citation accuracy, response time).
 
 ## Who may do what
 
 - Every user must sign in with their company account to use the system.
-- **Employee:** may search the shared company knowledge base and their own private documents, upload private PDF documents, ask questions in natural language, read generated answers, and inspect the cited source pages. An employee sees only their own conversations and their own private documents.
-- **Editor:** everything an employee can do, plus upload and delete documents in the shared company knowledge base. There is no separate replace action in the prototype: to update a shared document, an editor deletes it and uploads the new version, so citations to the old version show as unavailable.
-- **Admin:** everything an editor can do, plus see processing status and errors for all documents, with each document's owner, and manage roles (roles are assigned in the identity provider). For another user's private document, an admin sees this status information only: they cannot open, search, or delete it.
-- Answers can cite both shared documents and the asking user's private documents, never another user's private documents.
+- **Normal User (employee):** use conversations and open and search documents in their audience. PDF uploads require Editor or Admin.
+- **Editor:** use conversations, upload approved company financial PDFs, and manage the audience, retry, and deletion of documents they uploaded. The uploader is the document owner. Editors can make a document company-wide or grant access to named employees and existing company groups.
+- **Admin:** use conversations, manage users through Keycloak, assign the Editor role, and upload, open, search, retry, delete, or change the audience of any document, subject to the usual processing-state checks.
+- Conversations and personal collections belong to their creators. Document permission determines the available evidence and citations for every answer.
 - Any signed-in user may receive the "not covered by your documents" response when the system cannot answer reliably. In that case no answer is generated from the AI model's general knowledge: the system says honestly that the documents the user can access do not cover the question, and lists the closest documents with a short note on what each one covers. The system never fabricates answers or citations.
 - The system performs all processing automatically: text extraction, OCR, indexing, retrieval, visual interpretation, and answer generation.
 - The development team configures the pipeline, selects and integrates the models and tools, prepares the evaluation dataset, runs tests, and documents results.
-- A user can delete their own private documents and their own conversations. Shared documents can be deleted only by editors and admins.
-- Deleting a source document removes the file and its extracted text, embeddings, and page images. Conversation history stays intact: past questions and answers remain visible, but their citations to the deleted document stop working (shown as unavailable or removed). New questions in the same conversation cannot retrieve from the deleted document, and can only use the general conversation context.
+- Users can delete their own conversations. Editors can delete their own documents. Admins can delete any document.
+- If a user loses access to any document supplied as evidence for a saved answer, the app shows an unavailable placeholder for that answer and its citations. The question and other authorized messages stay visible. The hidden answer is excluded from future model context.
+- Deleting a source document removes the file and its extracted text, embeddings, page images, and collection links. Keep the source access record while saved answers depend on it, so previously authorized answers can remain visible and permission checks still apply. Citations to deleted pages show as unavailable. Future retrieval excludes deleted sources.
 - Deleting a conversation removes its messages; it does not delete any uploaded documents.
 
 ## Done when
