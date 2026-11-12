@@ -37,9 +37,9 @@ Backend modules (`backend/app/`): `api` (routers), `auth` (OIDC tokens, roles), 
 These come from project decisions. Do not change them without the team agreeing and the docs being updated.
 
 1. **Nothing leaves the company network.** No calls to cloud AI APIs, hosted tracing (e.g. LangSmith), analytics, or CDNs at runtime. All models are local (Ollama now, vLLM later), reached through the OpenAI-compatible client and `LLM_BASE_URL`.
-2. **Access control lives in SQL.** Every retrieval query must include `visibility = 'shared' OR owner_id = :current_user_id`. Never rely on the prompt to hide documents. Shared uploads/deletes require role `editor` or `admin`.
+2. **Access control lives in SQL.** Check document access in SQL for lists, images, retrieval, citations, and saved answers. Signed-in users with an app role can read company-wide documents, documents they own, and documents granted to them or one of their verified groups. Admins can read every document. Only Editors and Admins can upload. Editors manage documents they own, and Admins manage any document. Keep conversations and collections personal. Hide saved answers and exclude them from model context when the reader loses access to a source. See [API_CONTRACT.md](docs/API_CONTRACT.md) and [DATABASE.md](docs/diagrams/DATABASE.md).
 3. **Citations come from metadata, never from model text.** The LLM cites chunk IDs; the backend maps them to document + page and drops any citation that doesn't match a retrieved chunk.
-4. **No passwords in our database.** Users sign in through Keycloak (OIDC). The backend only verifies tokens (issuer, audience, expiry) and reads roles.
+4. **No passwords in our database.** Users sign in through Keycloak (OIDC). The backend only verifies tokens (issuer, audience, expiry) and reads roles and group memberships.
 5. **Page metadata is kept from the start.** Every chunk, figure, and page image carries document ID, page number, and bounding box.
 6. **No LangChain / LlamaIndex** in the core pipeline. Use the libraries directly.
 7. **Model names, devices, and URLs are config values** (`backend/app/config.py`, `.env`). Never hardcode them.
@@ -79,7 +79,7 @@ When writing prompts or generation code, the answer model must:
 **Tests**
 
 - Add or update tests with every behavior change (`backend/tests`, pytest).
-- Access control changes **must** include a test that one user cannot retrieve another user's private document.
+- Access control changes **must** include a test that a user without an applicable grant cannot retrieve a restricted document.
 - Citation logic changes must include a test that a citation to a non-retrieved chunk is dropped.
 - Generation changes must include a test that a low-score retrieval and a `NOT_COVERED` model reply both produce the not-covered response.
 - Run `uv run pytest` and `uv run ruff check` before saying work is done, and report failures honestly.

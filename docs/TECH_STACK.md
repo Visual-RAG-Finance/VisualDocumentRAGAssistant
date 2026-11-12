@@ -21,8 +21,8 @@ Architecture, server sizing, local model choices, and the LangChain decision are
 | Identity provider (SSO) | **Keycloak** (OpenID Connect), self-hosted in Docker | Runs inside the company network. Stands in for the company directory in the prototype; in a real company it connects to their Active Directory / LDAP, or our app points straight at their OIDC provider (e.g. Microsoft Entra ID). |
 | Frontend sign-in | **react-oidc-context** (oidc-client-ts), Authorization Code + PKCE | Standard browser login flow; redirects to Keycloak, no passwords pass through our app. |
 | Backend token check | **PyJWT** with `PyJWKClient` (verifies Keycloak's signing keys) | Validates issuer, audience, expiry; reads roles from the token. |
-| Roles | **admin, editor, employee** (Keycloak realm roles) | Editors/admins manage the shared knowledge base; employees ask questions and upload private documents. |
-| Background jobs | **RQ + Redis** (separate worker process) | Many employees can upload at once; ingestion must not block or crash the API. |
+| Roles | **admin, editor, employee** (Keycloak realm roles) | Editors upload and manage owned documents. Admins manage all documents and assign roles. Normal Users ask questions using authorized documents. |
+| Background jobs | **RQ + Redis** (separate worker process) | Editors and Admins can upload concurrently; ingestion must not block or crash the API. |
 | PDF parsing & layout | **Docling** | Reading order, headings, tables, and picture regions with page numbers and bounding boxes. |
 | PDF rendering & checks | **PyMuPDF** | Page count, text-layer check (scanned-page detection), page → PNG rendering, figure cropping. |
 | OCR | **Tesseract (`eng`)**, called through Docling's Tesseract OCR option | Mature, CPU-only, and has Khmer (`khm`) language data for Phase 2. |
@@ -42,7 +42,7 @@ Architecture, server sizing, local model choices, and the LangChain decision are
 | Answer delivery | **Server-Sent Events (SSE)** | Sends `start` and keep-alive pings while waiting; answer text is released only after full validation and persistence. No live display of unvalidated model output. |
 | Reverse proxy / HTTPS | **Caddy** | Serves the frontend, proxies the API, and provides HTTPS on the company network (internal certificate). |
 | Packaging & deployment | **Docker Compose** (Linux server with NVIDIA Container Toolkit) | One command installs the whole system on a company server. |
-| Testing | **pytest + httpx** (backend), **Vitest** (frontend) | Unit + API tests, including access-control tests (no user can retrieve another user's private document). |
+| Testing | **pytest + httpx** (backend), **Vitest** (frontend) | Unit + API tests, including access-control tests (users without a grant cannot retrieve restricted documents). |
 | Evaluation | **Custom scripts in `evaluation/`** + manually checked Finance question set | Recall@5, answer correctness, citation accuracy, numerical accuracy including calculations, and latency; later test same-language and cross-language questions. |
 | Version control | **Git + GitHub** (issues, branches, pull requests) | As in the guide. |
 
@@ -54,7 +54,7 @@ Architecture, server sizing, local model choices, and the LangChain decision are
 
 ```mermaid
 flowchart LR
-    A[Upload PDF<br/>FastAPI · shared or private] --> B[Save file<br/>server storage]
+    A[Upload PDF<br/>FastAPI · Editor or Admin] --> B[Save file<br/>server storage]
     B --> Q[Redis queue]
     Q --> W[RQ worker]
     W --> C[PyMuPDF<br/>page count + text-layer check]
@@ -75,7 +75,7 @@ flowchart LR
 
 Key rules:
 
-- Only **editors and admins** can upload to the shared knowledge base. Any employee can upload **private** documents.
+- Only **Editors and Admins** can upload company PDFs. The uploader owns the document. Owning Editors and Admins choose company-wide or restricted audiences, including named users or verified groups.
 - Every chunk, figure, and page image carries **document ID + page number + bounding box** from the moment it is created. Citations are built from this metadata, never from text the model generates.
 - A page is treated as **scanned** when PyMuPDF finds little or no text layer; only those pages go through OCR.
 - Each figure/table gets a short VLM-written description at ingest time. That description is embedded like normal text, so a question like "what does the revenue chart show?" can find the figure through ordinary search.
@@ -84,7 +84,7 @@ Key rules:
 
 ```mermaid
 flowchart LR
-    Q[Employee question] --> P[SQL scope filter<br/>ready + shared/own<br/>selected collection, if any]
+    Q[Employee question] --> P[SQL scope filter<br/>ready + authorized<br/>selected collection, if any]
     P --> R[Hybrid search<br/>pgvector + Postgres FTS<br/>merged with RRF]
     R --> S[Reranker<br/>top 20 → top 5]
     S --> T{Any hit is a<br/>figure / table / scanned page?}
@@ -100,7 +100,7 @@ flowchart LR
 
 Key rules:
 
-- Before saving the question or retrieving evidence, FastAPI verifies ownership of the conversation and any selected collection. Retrieval searches **ready documents that are shared or owned by the signed-in user, restricted to the selected collection if any**. Both vector and keyword searches enforce all these filters in SQL, never in the prompt. Closest-document suggestions use the same scope.
+- Before saving the question or retrieving evidence, FastAPI verifies ownership of the conversation and any selected collection. Retrieval searches **ready documents allowed by the signed-in user's document permissions, restricted to the selected collection if any**. Both vector and keyword searches enforce all these filters in SQL, never in the prompt. Closest-document suggestions use the same scope.
 - The LLM cites evidence by **chunk ID**; the backend turns chunk IDs into document name + page. Any citation that does not match a retrieved chunk is dropped.
 - Buffer the complete answer and finish citation validation before exposing text. Persist the validated answer or not-covered message before delivery. SSE confirms the saved question and sends keep-alive pings during the wait; it does not show raw model generation. A rejected answer produces not-covered without any answer tokens.
 - **Strict grounding — ungrounded answers are blocked** (per PLAN.md). Two checks:
@@ -133,9 +133,9 @@ sequenceDiagram
 
 | Role | Can do |
 | :---- | :---- |
-| **employee** | Search shared + own private docs, upload/delete own private docs, chat, view and delete own conversations |
-| **editor** | Employee rights + upload, delete shared documents |
-| **admin** | Editor rights + view processing status/errors for all documents; roles are assigned in Keycloak |
+| **employee** (Normal User) | Chat, read/search authorized documents, manage own conversations |
+| **editor** | Normal User rights plus upload and manage audience, retry, and deletion for owned documents |
+| **admin** | Read, search, and manage all documents, upload, and assign Editor roles through Keycloak |
 
 - Our database stores **no passwords**. Keycloak (or the company's real directory behind it) owns accounts, password policy, and MFA.
 - Disabling an employee in the company directory blocks them from our app at the next token refresh.
@@ -148,7 +148,9 @@ sequenceDiagram
 | Table | Key fields |
 | :---- | :---- |
 | `users` | id, idp_subject (Keycloak `sub`, unique), email, display_name, role, last_login_at |
-| `documents` | id, owner_id, **visibility** (`shared` / `private`), filename, storage_path, page_count, **summary** (one paragraph, generated at ingest, used in not-covered responses), status (`uploaded` / `processing` / `ready` / `failed`), stage, progress, error |
+| `documents` | id linked to `document_access`, filename, storage_path, page_count, **summary** (one paragraph, generated at ingest, used in not-covered responses), status (`uploaded` / `processing` / `ready` / `failed`), stage, progress, error |
+| `document_access`, `document_user_grants`, `document_group_grants` | Uploader, company-wide or restricted visibility, named user IDs and configured Keycloak group IDs |
+| `message_sources` | Source document IDs supplied to the model, including inherited evidence, for saved-answer access checks |
 | `pages` | id, document_id, page_number, is_scanned, image_path, ocr_confidence |
 | `chunks` | id, document_id, page_number, bbox, kind (`text` / `table` / `figure`), content, embedding `vector(1024)`, tsv `tsvector`, image_path |
 | `conversations` | id, user_id, title, created_at |
@@ -174,17 +176,9 @@ erDiagram
     chunks |o--o{ citations : "source, NULL once deleted"
 ```
 
-Retrieval scope rule (always part of both search queries, after conversation and collection ownership validation):
+Both retrieval branches enforce the same [SQL audience and collection scope](diagrams/DATABASE.md#access-control--collection-scoping). Recheck source access for saved answers before showing them or supplying them as model context.
 
-```sql
-WHERE d.status = 'ready'
-  AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
-  AND (:collection_id::uuid IS NULL OR d.id IN (
-      SELECT cd.document_id FROM collection_documents cd WHERE cd.collection_id = :collection_id
-  ))
-```
-
-Deleting a document cascades to its dependent database rows (`pages`, `chunks`, and `collection_documents`). The application separately removes the PDF and derived files through `storage/`; database cascades cannot remove files or cancel worker jobs. During processing, application/worker cancellation checks and coordinated cleanup must prevent late writes from recreating deleted data (planned behavior; see [DATABASE.md — Deleting](diagrams/DATABASE.md#deleting)). `citations.chunk_id` is set to NULL, so old answers stay visible and the UI shows the citation as **unavailable** — matching the deletion rules in PLAN.md. This also applies when an editor deletes a shared document that other employees had cited.
+Deleting a document cascades to its dependent database rows (`pages`, `chunks`, and `collection_documents`). The application separately removes the PDF and derived files through `storage/`; database cascades cannot remove files or cancel worker jobs. During processing, application/worker cancellation checks and coordinated cleanup must prevent late writes from recreating deleted data (planned behavior; see [DATABASE.md — Deleting](diagrams/DATABASE.md#deleting)). `citations.chunk_id` is set to NULL. Keep the document access record while answers depend on it. Authorized saved answers can remain visible with unavailable citations. If a user loses access to any source supplied to an answer, hide that answer and exclude it from future model context.
 
 ---
 
@@ -210,7 +204,7 @@ Server sizing by company size is in [LOCAL_RAG_ARCHITECTURE.md §4](LOCAL_RAG_AR
 ### 5.2 Development and capstone demo
 
 - **Development:** each member runs PostgreSQL, Redis, and Keycloak in Docker Compose; backend, worker, frontend, and Ollama run natively (so Ollama can use the laptop GPU on Windows).
-- **Demo:** the strongest team laptop acts as the **company server**; other laptops join the same Wi-Fi and sign in as different employees (admin, editor, employee) to show shared vs private documents and concurrent use.
+- **Demo:** the strongest team laptop acts as the **company server**; other laptops join the same Wi-Fi and sign in as different employees (admin, editor, employee) to show company-wide and restricted audiences and concurrent use.
 
 ---
 
@@ -335,7 +329,7 @@ If a model fails its test, switch to the listed fallback — the rest of the sta
 | :---- | :---- | :---- |
 | 1 | English first, Khmer in Phase 2 | Reduce risk; get a measurable baseline by M3 (Capstone I). |
 | 2 | On-premise, one installation per company | Company data stays inside the company network. |
-| 3 | Shared company knowledge base + private employee documents | Matches how companies use internal knowledge; editors/admins control shared content. |
+| 3 | Editor/Admin uploads and company-wide or restricted audiences | Owning Editors and Admins control document grants. |
 | 4 | SSO with Keycloak (OIDC) from the prototype | Employees use company accounts; no passwords stored by us; swappable to the company's own provider. |
 | 5 | No RAG framework | Small pipeline; explicit citation, access, and visual logic. |
 | 6 | PostgreSQL + pgvector as the only database | One system for users, data, vectors, access rules, deletion rules. |

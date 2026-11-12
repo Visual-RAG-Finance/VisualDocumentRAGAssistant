@@ -1,34 +1,37 @@
 # Database Design
 
 **Project:** Finance Visual Document RAG Assistant  
-**Status:** Agreed with Collections. Included in the initial database schema from day one without requiring a separate retrofit migration.  
+**Status:** Initial schema design with personal collections and the document access policy approved on 12 November 2026.
+
 **Database:** PostgreSQL 17 + pgvector, one database per company installation.  
 **Based on:** [TECH_STACK.md](../TECH_STACK.md) §4, [API_CONTRACT.md](../API_CONTRACT.md) §9, [COLLECTIONS_PLAN.md](../COLLECTIONS_PLAN.md), and the deletion and access rules in [PLAN.md](../PLAN.md).  
 **Review Guide & Defense Rationale:** [DATABASE_REVIEW_GUIDE.md](../DATABASE_REVIEW_GUIDE.md) (SCRUM-73).
 
 > **SCRUM Subtask Coverage:**
 > - **SCRUM-69 (Draw ERD):** [§1 Overview](#1-overview) (Complete Mermaid ERD & visual collection scoping flowchart)
-> - **SCRUM-70 (Define Database Structure):** [§2 Tables](#2-tables) & [§5 Full Schema](#5-full-schema) (9 tables, PKs, composite FKs, CHECK constraints, indexes, pgvector)
+> - **SCRUM-70 (Define Database Structure):** [§2 Tables](#2-tables) & [§5 Full Schema](#5-full-schema) (tables, PKs, composite FKs, CHECK constraints, indexes, pgvector)
 > - **SCRUM-71 (Design Visibility/Owner Columns):** [§4 Access Control & Collection Scoping](#access-control--collection-scoping) (ownership, visibility, SQL access filter rules)
 > - **SCRUM-72 (Design Deletion Cascade Rules):** [§4 Deleting](#deleting) & [§3 Rationale](#3-why-it-is-designed-this-way) (cascade matrix, citation preservation)
 > - **SCRUM-73 (Team Review):** [DATABASE_REVIEW_GUIDE.md](../DATABASE_REVIEW_GUIDE.md) (defense rationale, trade-offs, Q&A prep, and sign-off checklist)
 
-**Testing so far:** the SQL in [§5](#5-full-schema) was run on an embedded test database (PGlite: PostgreSQL 18.6, pgvector 0.8.7). The access filter, constraints, collection isolation, and delete rules behaved as designed.
+**Testing so far:** the earlier schema was checked using PGlite. The revised access model and provenance design require the cases in §8.
 
 ## 1. Overview
 
-The database has nine tables in four groups:
+The database tables are grouped by responsibility:
 
 | Group | Tables | Holds |
 | :---- | :---- | :---- |
 | **People** | `users` | A local copy of each person's identity. Keycloak owns accounts and passwords |
+| **Document access** | `document_access`, `document_user_grants`, `document_group_grants` | Uploader, visibility, and audience |
 | **Documents** | `documents`, `pages`, `chunks` | PDF metadata, page records, searchable text, and vectors. The PDF and image files stay in file storage |
 | **Collections** | `collections`, `collection_documents` | Personal groupings (e.g. HR, Financials) to scope search and prevent context mixing |
-| **Chat** | `conversations`, `messages`, `citations` | Each user's private questions, answers, and sources, optionally scoped to a collection |
+| **Chat** | `conversations`, `messages`, `message_sources`, `citations` | Each user's private questions, answers, and sources, optionally scoped to a collection |
 
 ```mermaid
 erDiagram
-    users ||--o{ documents : owns
+    users ||--o{ document_access : owns
+    users ||--o{ document_user_grants : receives
     users ||--o{ collections : owns
     users ||--o{ conversations : has
     collections ||--o{ collection_documents : contains
@@ -37,6 +40,11 @@ erDiagram
     documents ||--o{ pages : contains
     pages ||--o{ chunks : contains
     conversations ||--o{ messages : contains
+    document_access ||--o| documents : protects
+    document_access ||--o{ document_user_grants : grants
+    document_access ||--o{ document_group_grants : grants
+    document_access ||--o{ message_sources : evidence
+    messages ||--o{ message_sources : depends_on
     messages ||--o{ citations : cites
     chunks |o--o{ citations : "source, NULL once deleted"
 
@@ -49,10 +57,25 @@ erDiagram
         timestamptz last_login_at
         timestamptz created_at
     }
-    documents {
+    document_access {
         uuid id PK
         uuid owner_id FK
-        text visibility "shared or private"
+        text visibility
+    }
+    document_user_grants {
+        uuid document_id PK, FK
+        uuid user_id PK, FK
+    }
+    document_group_grants {
+        uuid document_id PK, FK
+        text group_id PK
+    }
+    message_sources {
+        uuid message_id PK, FK
+        uuid document_id PK, FK
+    }
+    documents {
+        uuid id PK, FK
         text filename
         text storage_path UK
         int page_count
@@ -125,7 +148,7 @@ erDiagram
 
 ### Visual Scoping: How Collections Isolate Context
 
-This diagram illustrates how documents are organized into personal collections (e.g. HR vs. Financial). Every search includes only ready documents that are shared or owned by the signed-in user. A selected collection adds a membership filter; it never grants access to a document. FastAPI first verifies ownership of the conversation and any selected collection. The same scope applies to closest-document suggestions in a not-covered response:
+This diagram illustrates how documents are organized into personal collections (e.g. HR vs. Financial). Every search includes only ready documents allowed by the signed-in user's document access. A selected collection adds a membership filter; it never grants access to a document. FastAPI first verifies ownership of the conversation and any selected collection. The same scope applies to closest-document suggestions in a not-covered response:
 
 ```mermaid
 flowchart TD
@@ -148,9 +171,9 @@ flowchart TD
     ColFin -.->|"collection_documents"| D4
 
     subgraph ChatLayer["Chat Queries & Scoped Retrieval"]
-        ChatHR["HR Scoped Chat<br/>ready + shared/own<br/>(collection_id = HR)"]
-        ChatFin["Finance Scoped Chat<br/>ready + shared/own<br/>(collection_id = Financial)"]
-        ChatAll["Global Chat<br/>ready + shared/own<br/>(collection_id = NULL)"]
+        ChatHR["HR Scoped Chat<br/>ready + authorized<br/>(collection_id = HR)"]
+        ChatFin["Finance Scoped Chat<br/>ready + authorized<br/>(collection_id = Financial)"]
+        ChatAll["Global Chat<br/>ready + authorized<br/>(collection_id = NULL)"]
     end
 
     ChatHR ==>|"SQL Filter: HR Docs ONLY"| C1
@@ -183,13 +206,17 @@ Created or updated on sign-in from the verified token. There is no password colu
 
 > **Security:** permission checks read the role from the verified token, never from this column.
 
+### `document_access` and grants
+
+`document_access.id` identifies an upload. `owner_id` points to the uploader and `visibility` is `shared` (company-wide) or `private` (restricted). Create the access record and live `documents` row in the same transaction using the same ID. Keep the access record and grants after deleting a live document while saved answers depend on them. This record holds only the document ID, owner, and access policy.
+
+`document_user_grants` links a restricted document to local user IDs. `document_group_grants` links it to configured Keycloak group identifiers. Replace visibility and both grant sets in one transaction after validating the complete audience. Company-wide audiences have empty grant sets. An Admin or the Editor who owns the document can perform this replacement.
+
 ### `documents`
 
 | Column | Type | Rules | Purpose |
 | :---- | :---- | :---- | :---- |
-| `id` | uuid | Primary key | Document ID |
-| `owner_id` | uuid | Required, references `users` | Uploader. Used by the access rule |
-| `visibility` | text | `shared` or `private` | Used by the access rule |
+| `id` | uuid | Primary key, references `document_access` | Document ID |
 | `filename` | text | Required | Original name, for display only |
 | `storage_path` | text | Required, unique | File location relative to `STORAGE_DIR` |
 | `page_count` | integer | Above 0 once known | Null until counted |
@@ -269,6 +296,10 @@ Join table linking documents to collections. A document only exists once in stor
 | `closest_document_ids` | uuid[] | Defaults to empty | Closest documents for a not-covered reply |
 | `created_at` | timestamptz | Required | Message order |
 
+### `message_sources`
+
+One row per saved assistant message and source supplied to the model. Include uncited evidence and sources inherited from earlier answers passed as context. Persist the answer and source rows together. For history and model context, hide the message if any source falls outside the reader's current permissions. Filter closest-document suggestions separately against current readiness and access.
+
 ### `citations`
 
 | Column | Type | Rules | Purpose |
@@ -291,7 +322,7 @@ Join table linking documents to collections. A document only exists once in stor
 | **Many-to-many collections** | Documents are processed, embedded, and stored once. Collections are lightweight search filters |
 | **`conversations.collection_id` nullable** | Leaving it NULL defaults to searching "All Documents", preserving company-wide queries |
 | **`ON DELETE SET NULL` on `conversations.collection_id`** | Deleting a collection preserves chat history, automatically moving those chats to All Documents scope |
-| **No access columns copied onto `chunks`** | Search joins to `documents`, so `visibility` and `owner_id` have one source of truth |
+| **No access columns copied onto `chunks`** | Search joins to the document's access record and grants, so permissions have one source of truth |
 | **`document_name` copied onto `citations`** | Chat history must survive document deletion ([PLAN.md](../PLAN.md)) |
 | **Relative file paths** | Storage can move to a NAS or MinIO without rewriting rows |
 | **Paths built from the document ID** | For example `documents/{id}/original.pdf`. An uploaded filename never reaches the disk path, which blocks path tricks |
@@ -305,57 +336,33 @@ Every retrieval query must enforce readiness and document access control in SQL 
 
 **Authorization precondition:** before saving a question or retrieving evidence, FastAPI must verify that the conversation and any selected collection belong to the signed-in user. Another user's conversation or collection returns `404`, including for admins. The SQL examples below assume these checks have passed; accepting a supplied collection ID or relying on foreign keys does not establish ownership.
 
-#### Global Search (All Documents: `conversation.collection_id IS NULL`):
+Define the same access relation for document reads, both retrieval branches, suggestions, and saved answers. Bind the local user ID, Admin flag, and recognized group IDs on the server from verified identity. Use an empty text array for a user with no verified groups.
+
 ```sql
+WITH accessible_document_ids AS (
+    SELECT a.id, a.visibility
+    FROM document_access a
+    WHERE CAST(:is_admin AS boolean)
+       OR a.owner_id = :current_user_id
+       OR a.visibility = 'shared'
+       OR EXISTS (SELECT 1 FROM document_user_grants g
+                  WHERE g.document_id = a.id AND g.user_id = :current_user_id)
+       OR EXISTS (SELECT 1 FROM document_group_grants g
+                  WHERE g.document_id = a.id AND g.group_id = ANY(CAST(:group_ids AS text[])))
+)
+SELECT d.id
+FROM documents d
+JOIN accessible_document_ids a ON a.id = d.id
 WHERE d.status = 'ready'
-  AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
+  AND (CAST(:collection_id AS uuid) IS NULL OR EXISTS (
+      SELECT 1 FROM collection_documents cd
+      WHERE cd.collection_id = :collection_id AND cd.document_id = d.id
+  ));
 ```
 
-#### Scoped Search (Specific Collection: `conversation.collection_id = :collection_id`):
-```sql
-WHERE d.status = 'ready'
-  AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
-  AND d.id IN (
-      SELECT cd.document_id 
-      FROM collection_documents cd 
-      WHERE cd.collection_id = :collection_id
-  )
-```
+Both search branches use that join and scope before ranking. Vector search orders by cosine distance with HNSW iterative scan enabled. Keyword search filters by `chunks.tsv @@ websearch_to_tsquery('english', :question)` and ranks by `ts_rank_cd`. The closest-document query below uses the same CTE.
 
-**Vector search with pgvector (Iterative scan enabled):**
-```sql
-BEGIN;
-SET LOCAL hnsw.ef_search = 100;
-SET LOCAL hnsw.iterative_scan = relaxed_order;
-
-SELECT c.id, c.document_id, c.page_number, c.kind, c.content
-FROM chunks c
-JOIN documents d ON d.id = c.document_id
-WHERE d.status = 'ready'
-  AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
-  AND (:collection_id::uuid IS NULL OR d.id IN (
-      SELECT cd.document_id FROM collection_documents cd WHERE cd.collection_id = :collection_id
-  ))
-ORDER BY c.embedding <=> :query_embedding
-LIMIT :top_k_retrieve;
-COMMIT;
-```
-
-**Keyword search:**
-```sql
-SELECT c.id, ts_rank_cd(c.tsv, q) AS rank
-FROM chunks c
-JOIN documents d ON d.id = c.document_id,
-     websearch_to_tsquery('english', :question) AS q
-WHERE d.status = 'ready'
-  AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
-  AND (:collection_id::uuid IS NULL OR d.id IN (
-      SELECT cd.document_id FROM collection_documents cd WHERE cd.collection_id = :collection_id
-  ))
-  AND c.tsv @@ q
-ORDER BY rank DESC
-LIMIT :top_k_retrieve;
-```
+For saved answers, use the access relation without live-document or readiness filters. Hide an answer if any `message_sources.document_id` has no matching access record in the relation. This preserves the permission check after live document deletion.
 
 ### Citations
 
@@ -368,12 +375,12 @@ When reading a citation, `available` is `chunk_id IS NOT NULL`. If it's availabl
 When evidence is below `MIN_RELEVANCE_SCORE` or the model replies `NOT_COVERED`, the answer is saved with `evidence_status = 'not_covered'` and `closest_document_ids`. Select and return closest documents using the same readiness, access, and optional collection filters as evidence retrieval; do not widen the search to other collections when evidence is missing.
 
 ```sql
-SELECT d.id, d.filename, d.summary, d.visibility
+SELECT d.id, d.filename, d.summary, a.visibility
 FROM documents d
+JOIN accessible_document_ids a ON a.id = d.id
 WHERE d.id = ANY(:closest_document_ids)
   AND d.status = 'ready'
-  AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
-  AND (:collection_id::uuid IS NULL OR d.id IN (
+  AND (CAST(:collection_id AS uuid) IS NULL OR d.id IN (
       SELECT cd.document_id FROM collection_documents cd WHERE cd.collection_id = :collection_id
   ));
 ```
@@ -382,9 +389,9 @@ WHERE d.id = ANY(:closest_document_ids)
 
 | Action | What happens |
 | :---- | :---- |
-| **Delete a document** | Database cascades remove its `pages`, `chunks`, and `collection_documents` links; `citations.chunk_id` becomes null. The application removes the PDF and derived files through `storage/`. Messages stay, citations show unavailable |
+| **Delete a document** | Database cascades remove its `pages`, `chunks`, and `collection_documents` links; `citations.chunk_id` becomes null. The application removes the PDF and derived files through `storage/`. Authorized messages remain visible. Citations show unavailable. Retain the access record and grants while saved answers depend on them |
 | **Delete a collection** | Its `collection_documents` links are deleted. `conversations.collection_id` sets to `NULL`. Documents and chat history remain intact |
-| **Delete a conversation** | Its `messages` and `citations` are removed. Collections and documents are untouched |
+| **Delete a conversation** | Its `messages`, `message_sources`, and `citations` are removed. Collections and documents are untouched |
 | **Delete during processing** | Planned application/worker behavior: cancel queued or running work, detect cancellation or a missing document, and coordinate file cleanup so processing cannot recreate deleted data. Foreign keys alone do not stop a worker or filesystem writes |
 | **Retry a failed job** | FastAPI verifies the token, document retry permission, and `failed` status (`409` otherwise) before queueing reprocessing (`202`). The worker deletes the document's `pages` (which cascades to `chunks`), then rebuilds them |
 
@@ -405,10 +412,26 @@ CREATE TABLE users (
     created_at     timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE document_access (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id    uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
+    visibility  text NOT NULL CHECK (visibility IN ('shared', 'private'))
+);
+
+CREATE TABLE document_user_grants (
+    document_id uuid NOT NULL REFERENCES document_access (id) ON DELETE CASCADE,
+    user_id     uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    PRIMARY KEY (document_id, user_id)
+);
+
+CREATE TABLE document_group_grants (
+    document_id uuid NOT NULL REFERENCES document_access (id) ON DELETE CASCADE,
+    group_id    text NOT NULL,
+    PRIMARY KEY (document_id, group_id)
+);
+
 CREATE TABLE documents (
-    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    owner_id      uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
-    visibility    text NOT NULL CHECK (visibility IN ('shared', 'private')),
+    id            uuid PRIMARY KEY REFERENCES document_access (id) ON DELETE RESTRICT,
     filename      text NOT NULL,
     storage_path  text NOT NULL UNIQUE,
     page_count    integer CHECK (page_count > 0),
@@ -494,6 +517,12 @@ CREATE TABLE messages (
     )
 );
 
+CREATE TABLE message_sources (
+    message_id  uuid NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
+    document_id uuid NOT NULL REFERENCES document_access (id) ON DELETE RESTRICT,
+    PRIMARY KEY (message_id, document_id)
+);
+
 CREATE TABLE citations (
     id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     message_id     uuid NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
@@ -505,7 +534,8 @@ CREATE TABLE citations (
 );
 
 -- Lists and lookups
-CREATE INDEX documents_owner_idx ON documents (owner_id);
+CREATE INDEX document_access_owner_idx ON document_access (owner_id);
+CREATE INDEX message_sources_document_idx ON message_sources (document_id);
 CREATE INDEX documents_uploaded_idx ON documents (uploaded_at DESC);
 CREATE INDEX collections_owner_idx ON collections (owner_id);
 CREATE INDEX collection_documents_doc_idx ON collection_documents (document_id);
@@ -529,8 +559,8 @@ Because collections are agreed from the start, there is no need to retrofit them
 
 | Migration | Milestone | Tables | Enables |
 | :---- | :---- | :---- | :---- |
-| 1 | M2 | `vector` extension, `users`, `documents`, `pages`, `collections`, `collection_documents` | Sign-in records, upload, status, page metadata, organizing documents into HR, Financial, etc. |
-| 2 | M3 | `chunks`, `conversations`, `messages`, `citations` | Vector/hybrid search, chat scoped to collections, saved answers, citations |
+| 1 | M2 | `vector` extension, `users`, `document_access`, `document_user_grants`, `document_group_grants`, `documents`, `pages`, `collections`, `collection_documents` | Sign-in records, upload, status, page metadata, organizing documents into HR, Financial, etc. |
+| 2 | M3 | `chunks`, `conversations`, `messages`, `message_sources`, `citations` | Vector/hybrid search, chat scoped to collections, saved answers, citations |
 
 ## 7. Differences from previous draft
 
@@ -543,8 +573,8 @@ Because collections are agreed from the start, there is no need to retrofit them
 
 ## 8. Required tests
 
-- **Access & Scope Filter:** vector and keyword search in a collection only retrieve documents within that collection, and never another user's private documents.
-- **Iterative Search Scan:** a user with a few private documents in a collection among many shared ones still gets full `top_k_retrieve` hits.
+- **Access & Scope Filter:** vector and keyword search apply the same readiness, audience, and collection restrictions. Cover direct grants, group grants, Admin access, and denial without a grant.
+- **Iterative Search Scan:** a user with a few authorized documents in a collection among many others still gets full `top_k_retrieve` hits.
 - **Collection Deletion:** deleting a collection deletes links in `collection_documents` and sets `conversations.collection_id` to NULL, keeping documents and chats intact.
 - **Document Deletion:** deleting a document cleans up `collection_documents`, `pages`, and `chunks`.
-- **Citations:** citation to a non-retrieved chunk is dropped; citations remain legible if documents are deleted.
+- **Citations:** citation to a non-retrieved chunk is dropped; authorized answers can remain visible after document deletion with unavailable citations. Revocation hides affected answers, including those using uncited or inherited evidence.

@@ -69,14 +69,14 @@ flowchart TB
 
 | Visibility | Who uploads | Who can search it |
 | :---- | :---- | :---- |
-| `shared` (company knowledge base) | Editors, admins | Every employee |
-| `private` | Any employee | Only the uploader |
+| `shared` (company-wide) | Editors and Admins | Every signed-in user with an app role |
+| `private` (restricted) | Editors and Admins | Owner, named users, members of granted groups, and Admins |
 
 ### 1.2 Upload → ready (ingestion)
 
 ```mermaid
 sequenceDiagram
-    actor U as Editor / Employee
+    actor U as Editor / Admin
     participant F as Frontend
     participant A as API
     participant Q as Redis queue
@@ -84,9 +84,9 @@ sequenceDiagram
     participant M as LLM server (VLM)
     participant D as PostgreSQL
 
-    U->>F: Drop PDF, choose shared / private
+    U->>F: Drop PDF, choose company-wide or restricted
     F->>A: POST /documents (Bearer token)
-    A->>A: check role (shared needs editor/admin)
+    A->>A: require Editor or Admin
     A->>A: save PDF through storage module
     A->>D: documents.status = uploaded
     A->>Q: enqueue ingest(document_id)
@@ -124,7 +124,7 @@ sequenceDiagram
     A-->>F: SSE start (saved user message ID)
     Note over A,F: Keep-alive pings while waiting; no answer text before validation
     A->>R: search(question, user, collection_id)
-    R->>D: vector top 20 + keyword top 20<br/>ready + shared/own + selected collection, if any
+    R->>D: vector top 20 + keyword top 20<br/>ready + document access + selected collection, if any
     R->>R: merge (RRF) → rerank → top 5
     opt best score below MIN_RELEVANCE_SCORE
         A->>D: save not-covered message
@@ -137,11 +137,12 @@ sequenceDiagram
     A->>L: prompt = rules + evidence [chunk ids] + question
     L-->>A: complete buffered answer (not exposed to browser)
     A->>A: detect NOT_COVERED; validate citations; remove internal chunk IDs
-    A->>D: save validated answer + citations, or not-covered message
+    A->>D: save result, citations, and all source IDs
+    A->>A: recheck source permissions before delivery
     A-->>F: validated text + citations + done, or not_covered + done with same-scope suggestions
 ```
 
-FastAPI validates conversation and collection ownership before saving the question or retrieving evidence. Both search branches and closest-document suggestions enforce the same SQL scope: ready documents, shared or owned by the signed-in user, and membership in the selected collection when set. Collection membership never overrides document access; an unscoped conversation removes only the collection restriction.
+FastAPI validates conversation and collection ownership before saving the question or retrieving evidence. Both search branches and closest-document suggestions enforce the same SQL scope: ready documents allowed by ownership, company-wide visibility, a direct or verified group grant, or the Admin role. Apply collection membership when a scope is selected. Collection membership never overrides document access; an unscoped conversation removes only the collection restriction.
 
 Answer text waits for full validation and persistence. The model may stream internally to the backend, but the browser receives only `start` and keep-alive pings until the result is approved. Rejected answers never appear briefly before a not-covered replacement; see [API_CONTRACT.md §6](API_CONTRACT.md#6-asking-a-question-streaming).
 
@@ -404,7 +405,7 @@ macOS: Apple menu → About This Mac (chip and memory).
 | PDF layout, tables, OCR | Docling + PyMuPDF + Tesseract | **No** — LangChain just wraps these loaders, and we need page/bbox metadata it doesn't preserve well by default |
 | Chunking | Docling HybridChunker or our own | Little — its text splitters ignore document structure |
 | Embeddings | Sentence Transformers (BGE-M3) | Thin wrapper only |
-| Vector + keyword hybrid search with shared/private access filter | pgvector + Postgres FTS SQL | **No** — the LangChain PGVector store doesn't do our hybrid search, access rule, and cascading deletes the way our schema needs |
+| Vector + keyword hybrid search with document audience filtering | pgvector + Postgres FTS SQL | **No** — the LangChain PGVector store doesn't do our hybrid search, access rule, and cascading deletes the way our schema needs |
 | Reranking | bge-reranker | Thin wrapper only |
 | Visual routing (send figure to VLM) | Custom | **No** — custom logic either way |
 | Prompt + LLM call + streaming | OpenAI-compatible client | Some convenience |
@@ -443,7 +444,7 @@ Most of the difficult parts of this project (layout, OCR, visual routing, access
 | # | Decision |
 | :---- | :---- |
 | 1 | On-premise, one installation per company; nothing leaves the company network |
-| 2 | Shared company knowledge base + private employee documents, enforced in SQL |
+| 2 | Document audiences managed by the owning Editor or an Admin, enforced in SQL |
 | 3 | Company SSO via Keycloak (OIDC); roles admin / editor / employee |
 | 4 | Ollama for development, demo, and small companies; vLLM as the documented scale-up path |
 | 5 | Server default models: Qwen3 8B + Qwen2.5-VL 7B; laptops use the 4B/3B tier |

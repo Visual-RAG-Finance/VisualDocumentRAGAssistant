@@ -16,7 +16,7 @@ Employees often don't know which file holds an answer, so choosing a collection 
 | :---- | :------- | :----- |
 | Name | "Collections" | Plain, and doesn't copy another product's term |
 | Default | All documents card, always first and not deletable | Keeps today's company-wide search one click away |
-| Ownership | Personal: only the creator can see or use a collection | [PLAN.md](PLAN.md) rules out group permissions and shared conversations |
+| Ownership | Personal: only the creator can see or use a collection | [PLAN.md](PLAN.md) keeps conversations and collections personal |
 | Contents | Any documents the user can already access | A collection is only a filter, so it never grants access |
 | Admins | No access to other users' collections | Same privacy as conversations |
 | Deleting a collection | Keeps its documents and conversations. Those conversations then search all documents | History is kept until the user deletes it ([PLAN.md](PLAN.md)) |
@@ -37,11 +37,11 @@ Employees often don't know which file holds an answer, so choosing a collection 
 
 ## 3. Access rule
 
-The existing rule does not change. A collection only narrows the results further:
+A collection narrows the authorized document set. Use the [SQL access relation](diagrams/DATABASE.md#access-control--collection-scoping) before applying collection membership:
 
 ```sql
+JOIN accessible_document_ids a ON a.id = d.id
 WHERE d.status = 'ready'
-  AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
   AND d.id IN (SELECT document_id FROM collection_documents WHERE collection_id = :collection_id)
 ```
 
@@ -162,7 +162,7 @@ The first steps are UI only, on placeholder APIs, like the rest of this stage.
 
 ## 8. Required tests
 
-- **Access (backend):** a collection never returns another user's private document, even if its ID is sent directly.
+- **Access (backend):** a collection never returns a document the caller cannot read, even if its ID is sent directly or a prior grant was revoked.
 - **Access (backend):** retrieval in a collection applies both the access rule and the collection filter.
 - **Ownership (UI and backend):** one user gets `404` for another user's collection, including an admin.
 - **Grounding:** a question outside the collection gives the not-covered response, even if another document could answer it.

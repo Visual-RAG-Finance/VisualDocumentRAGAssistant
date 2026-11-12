@@ -15,7 +15,7 @@ This document provides the team review walkthrough, rationale defense, and techn
 | :--- | :--- | :--- |
 | **SCRUM-69: Draw ERD** | Complete 9-table Mermaid ERD, cardinalities, composite keys, and visual collection scoping flowchart | [`DATABASE.md §1`](diagrams/DATABASE.md#1-overview) |
 | **SCRUM-70: Define database structure** | Full PostgreSQL 17 + `pgvector` table definitions, constraints, B-Tree/GIN/HNSW indexes, generated columns | [`DATABASE.md §2 & §5`](diagrams/DATABASE.md#2-tables) |
-| **SCRUM-71: Design visibility/owner columns** | Multi-tenant ownership, shared vs. private visibility, SQL access filter rules, iterative scan config, admin security boundaries | [`DATABASE.md §4`](diagrams/DATABASE.md#access-control--collection-scoping) |
+| **SCRUM-71: Design visibility/owner columns** | Uploader ownership, company-wide and restricted audiences, SQL access rules, and Admin permissions | [`DATABASE.md §4`](diagrams/DATABASE.md#access-control--collection-scoping) |
 | **SCRUM-72: Design deletion cascade rules** | Cascade and restrict matrix across users, documents, collections, conversations, and citations; worker retry semantics | [`DATABASE.md §4`](diagrams/DATABASE.md#deleting) |
 | **SCRUM-73: Team review** | Defense rationale, trade-off comparisons, Capstone defense Q&A, and review sign-off checklist | **This Document** |
 
@@ -44,7 +44,7 @@ Use these explanations when defending design choices during Capstone I and Capst
 * **Defense:** "A chunk must never reference a page that does not exist in that specific document. A composite foreign key directly references `pages(document_id, page_number)`, preventing orphaned chunks and guaranteeing that citation page numbers are strictly valid."
 
 ### 7. Why copy `document_name` and `page_number` onto `citations` instead of relying solely on joins?
-* **Defense:** "According to [PLAN.md](PLAN.md), past conversation history must remain readable even if an editor or owner deletes the underlying PDF. When a document is deleted, `citations.chunk_id` is set to `NULL` (marking the source chunk unavailable), but `document_name` and `page_number` remain intact on the citation record so the user can still see which file originally answered their question."
+* **Defense:** "When an Editor or Admin deletes the underlying PDF, `citations.chunk_id` is set to `NULL`. The retained `document_name` and `page_number` give authorized readers the original citation context. The saved answer still goes through the source access check. See [PLAN.md](PLAN.md)."
 
 ### 8. Why `ON DELETE RESTRICT` on `users`?
 * **Defense:** "Identity is owned by Keycloak. Our local `users` table is a synchronized identity cache. Because there is no user-deletion feature in the prototype, cascading user deletes could accidentally wipe company-wide shared documents or chat logs. `RESTRICT` prevents accidental data loss."
@@ -65,23 +65,11 @@ Use these explanations when defending design choices during Capstone I and Capst
 
 ---
 
-## 4. Multi-Tenant Security & Access Invariants
+## 4. Document Access & Search Invariants
 
-All team members must understand these 3 non-negotiable security invariants:
-
-1. **SQL Access Boundary:**
-   ```sql
-   WHERE d.status = 'ready'
-     AND (d.visibility = 'shared' OR d.owner_id = :current_user_id)
-     AND (:collection_id::uuid IS NULL OR d.id IN (
-         SELECT cd.document_id FROM collection_documents cd WHERE cd.collection_id = :collection_id
-     ))
-   ```
-2. **Admin Isolation:**
-   - An administrator role has permission to view ingestion status, errors, and owners for system monitoring.
-   - **An administrator CANNOT retrieve, read chunks from, or chat with another user's private document.** The SQL access check applies equally to admins.
-3. **Not-Covered Scoping:**
-   - When evidence score is below `MIN_RELEVANCE_SCORE`, the closest document suggestions must strictly follow the user's current collection and access filter. Suggestions never leak private documents or documents outside the selected collection.
+1. **SQL access boundary.** Use the [document access relation](diagrams/DATABASE.md#access-control--collection-scoping) for both retrieval branches and closest-document suggestions. Readiness and selected collection membership are additional filters.
+2. **Management.** Editors manage documents they uploaded. Admins can read, search, and manage all documents. Conversations and collections remain personal.
+3. **Saved evidence.** Record every document supplied to generation, including uncited and inherited sources. If any source becomes inaccessible, hide the saved answer and omit it from model context.
 
 ---
 
@@ -89,18 +77,19 @@ All team members must understand these 3 non-negotiable security invariants:
 
 | Entity Being Deleted | Cascaded Children | Protected / Retained Records | System State After Deletion |
 | :--- | :--- | :--- | :--- |
-| **User** | None | Deletion blocked by `ON DELETE RESTRICT` if user owns documents, collections, or conversations. | Protects corporate records from silent loss. |
-| **Document** | `pages`, `chunks`, `collection_documents` deleted via `CASCADE`. | `citations.chunk_id` is set to `NULL` via `SET NULL`. Message content preserved. | Citation shows badge "Source document removed". |
+| **User** | Direct grants to the deleted user | Deletion blocked by `ON DELETE RESTRICT` if user owns access records, collections, or conversations. | Protects corporate records from silent loss. |
+| **Document** | `pages`, `chunks`, `collection_documents` deleted via `CASCADE`. | `citations.chunk_id` is set to `NULL`. The access record and grants are retained while saved answers depend on them. | Authorized answers remain visible with unavailable citations. |
 | **Collection** | `collection_documents` join records deleted. | Documents remain intact. `conversations.collection_id` set to `NULL`. | Past chats revert cleanly to "All Documents" scope. |
-| **Conversation** | `messages`, `citations` deleted via `CASCADE`. | Source documents and collections remain completely untouched. | Clean cleanup of private chat history. |
+| **Conversation** | `messages`, `message_sources`, and `citations` deleted via `CASCADE`. | Source documents and collections remain completely untouched. | Clean cleanup of private chat history. |
 | **Processing Job Failure** | If reprocessed, existing `pages` and `chunks` are removed before re-ingestion. | Document record kept with `status = 'failed'` and safe `error` message. | Safe for admin review and worker retry. |
 
 ---
 
 ## 6. Capstone Defense Q&A Preparation
 
-**Q1: What happens if a user submits a prompt trying to see private documents (Prompt Injection)?**  
-*Answer:* Prompt injection cannot leak unauthorized documents because retrieval is governed entirely by PostgreSQL parameterized SQL filters before the LLM ever receives any text. Chunks from unshared documents of other users are never retrieved from the database.
+**Q1: What happens if a user asks for a restricted document outside their audience?**
+
+*Answer:* The SQL access check excludes unauthorized chunks before the model sees them. The same source-access check applies to saved answers supplied as context.
 
 **Q2: How does the database handle Khmer text in Phase 2?**  
 *Answer:* Our schema stores text as UTF-8 in `chunks.content`. Vector search with BGE-M3 natively supports Khmer. For full-text search, Phase 2 will introduce a custom Khmer dictionary/segmenter configuration for the generated `tsv` column without requiring table structural redesign.
