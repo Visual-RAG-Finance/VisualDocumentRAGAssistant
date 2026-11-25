@@ -396,7 +396,7 @@ Based on the survey of canonical RAG limitations, visual modeling trade-offs, an
 
 The following matrix compares canonical RAG paradigms, existing visual RAG approaches, and the Group 24 architecture across critical engineering dimensions:
 
-| Dimension | Naive RAG (Lewis et al.) | Self-RAG (Asai et al.) | Corrective RAG (CRAG) | ColPali (Févry et al.) | Group 24 Architecture |
+| Dimension | Naive RAG (Lewis et al.) | Self-RAG (Asai et al.) | Corrective RAG (CRAG) | ColPali (Faysse et al.) | Group 24 Architecture |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Primary Document Ingestion** | Fixed-size text chunking | Sentence / paragraph chunking | Decompose-and-recompose text | Direct page image rasterization | **Dual-engine: PyMuPDF + Docling TableFormer** |
 | **Table Structure Preservation** | ❌ None (flattened text) | ❌ None | ❌ Low (sentence splitting) | ✅ High (visual patch encoding) | ✅ **High (Markdown tables + bounding boxes)** |
@@ -449,4 +449,10 @@ Sections §3.3 and §3.4 were added under **SCRUM-189 (Literature Review — Vis
 | Visual query routing strategies | §3.3 |
 | Open-source VLMs (Qwen2.5-VL, Llama-Vision) | §3.4 |
 
-Two claims inherited from the earlier revision were corrected in the same change: the ColPali author list (previously attributed to Févry et al.), and the unsourced "22%–28%" citation-hallucination figure in Gap 3, which is replaced by the measured FinRAGBench-V block-level citation recall range. One reference that could not be located in any index (previously listed as *"VisR-RAG-Fin Authors, 2024"*) was replaced by the verified VisRAG paper.
+Three problems inherited from the earlier revision were corrected in the same change, after each source was checked against a primary index:
+
+1. **ColPali was attributed to the wrong authors** (previously "Févry et al."). Corrected to Faysse et al., ICLR 2025, in both §6 and §7.
+2. **Gap 3 cited an unsourced figure** — a "22%–28%" citation-hallucination rate. It is replaced by the measured FinRAGBench-V ranges: page-level citation recall 75–93%, block-level 20–61% (Zhao et al., 2025).
+3. **One reference could not be located in any index** (previously "VisR-RAG-Fin Authors, 2024"). It was not cited in the body text, so it was replaced by the verified VisRAG paper (Yu et al., ICLR 2025).
+
+A full record of sources, decisions, and corrections is kept in [`SCRUM-189_RESEARCH_NOTES.md`](SCRUM-189_RESEARCH_NOTES.md).
