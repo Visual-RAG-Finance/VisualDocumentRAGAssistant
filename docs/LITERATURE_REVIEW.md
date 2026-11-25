@@ -150,7 +150,7 @@ To address the limitations of text-only processing, two competing technical para
 
 #### Paradigm B: Vision-First Multi-Vector Retrieval (ColPali / VisRAG)
 * **Core Philosophy:** Eliminate text parsing, OCR, and chunking entirely. Treat every document page directly as an image raster.
-* **ColPali (Févry et al., 2024):** Built on Vision-Language Models (PaliGemma-3B / Qwen2-VL). Feeds document page images through a vision transformer to produce multi-vector patch embeddings (typically 1,024 vector tokens per page). Uses a ColBERT-style *Late Interaction* operator:
+* **ColPali (Faysse et al., 2025):** Built on Vision-Language Models (PaliGemma-3B / Qwen2-VL). Feeds document page images through a vision transformer to produce multi-vector patch embeddings (typically 1,024 vector tokens per page). Uses a ColBERT-style *Late Interaction* operator:
   $$S(q, D) = \sum_{i=1}^{|q|} \max_{j=1}^{|D|} \left( \mathbf{q}_i \cdot \mathbf{d}_j^\top \right)$$
 * **Advantage:** Native visual literacy. Seamlessly reads charts, font weights, graphical layout flow, and colors without OCR errors.
 * **Limitation:** Extremely high computational and storage overhead. Storing hundreds of 128-dimensional patch vectors per page across hundreds of financial filings creates severe vector memory bottlenecks, and downstream inference requires running a full multimodal VLM on every retrieved page.
