@@ -42,6 +42,7 @@ Full reasoning: [docs/TECH_STACK.md](docs/TECH_STACK.md).
 | [docs/PLAN.md](docs/PLAN.md) | Scope, users and roles, data kept, milestones |
 | [docs/TECH_STACK.md](docs/TECH_STACK.md) | Final tech stack, pipeline, data model, deployment, decision log |
 | [docs/LOCAL_RAG_ARCHITECTURE.md](docs/LOCAL_RAG_ARCHITECTURE.md) | Architecture, local models, hardware sizing, LangChain decision |
+| [docs/LITERATURE_REVIEW.md](docs/LITERATURE_REVIEW.md) | Literature review: canonical RAG paradigms, financial document modeling, enterprise constraints, and research gaps |
 | [docs/model-comparison.md](docs/model-comparison.md) | Benchmark results template |
 | [AGENTS.md](AGENTS.md) | Context and rules for AI coding assistants |
 
