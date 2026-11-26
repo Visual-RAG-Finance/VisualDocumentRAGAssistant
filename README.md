@@ -43,6 +43,7 @@ Full reasoning: [docs/TECH_STACK.md](docs/TECH_STACK.md).
 | [docs/TECH_STACK.md](docs/TECH_STACK.md) | Final tech stack, pipeline, data model, deployment, decision log |
 | [docs/LOCAL_RAG_ARCHITECTURE.md](docs/LOCAL_RAG_ARCHITECTURE.md) | Architecture, local models, hardware sizing, LangChain decision |
 | [docs/LITERATURE_REVIEW.md](docs/LITERATURE_REVIEW.md) | Literature review: canonical RAG paradigms, financial document modeling, enterprise constraints, and research gaps |
+| [docs/SCRUM-189_RESEARCH_NOTES.md](docs/SCRUM-189_RESEARCH_NOTES.md) | Work record for the visual RAG review: sources verified, decisions taken, reference corrections |
 | [docs/model-comparison.md](docs/model-comparison.md) | Benchmark results template |
 | [AGENTS.md](AGENTS.md) | Context and rules for AI coding assistants |
 

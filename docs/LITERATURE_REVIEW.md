@@ -3,7 +3,7 @@
 **Project:** Finance Visual Document RAG Assistant  
 **Team:** Group 24 (Thang Saoly, Tiek Chhunhour, Yeat David, Seu PuthPissoth, Taing Sothyvan, Hem Eamsocheat)  
 **Capstone Milestones:** M1–M3 Foundation & Architecture  
-**Task Coverage:** SCRUM-185 (Literature Review — RAG Approaches & Enterprise Architecture), SCRUM-15 / SCRUM-59 (Collect & Summarize Papers/Tools), SCRUM-60 (Comparison & Gap Summary)  
+**Task Coverage:** SCRUM-185 (Literature Review — RAG Approaches & Enterprise Architecture), SCRUM-15 / SCRUM-59 (Collect & Summarize Papers/Tools), SCRUM-60 (Comparison & Gap Summary), SCRUM-189 (Visual RAG & Multimodal Document AI: visual query routing and open-source VLM selection)  
 
 ---
 
@@ -27,6 +27,7 @@ flowchart TD
         F1["Multi-page balance sheets & footnotes"]
         F2["Graphical trend charts & waterfalls"]
         F3["High-stakes numerical precision & units"]
+        F4["Visual routing: when is vision worth its cost? (§3.3)"]
     end
 
     subgraph S3["3. Enterprise On-Premise Constraints"]
@@ -149,10 +150,160 @@ To address the limitations of text-only processing, two competing technical para
 
 #### Paradigm B: Vision-First Multi-Vector Retrieval (ColPali / VisRAG)
 * **Core Philosophy:** Eliminate text parsing, OCR, and chunking entirely. Treat every document page directly as an image raster.
-* **ColPali (Févry et al., 2024):** Built on Vision-Language Models (PaliGemma-3B / Qwen2-VL). Feeds document page images through a vision transformer to produce multi-vector patch embeddings (typically 1,024 vector tokens per page). Uses a ColBERT-style *Late Interaction* operator:
+* **ColPali (Faysse et al., 2025):** Built on Vision-Language Models (PaliGemma-3B / Qwen2-VL). Feeds document page images through a vision transformer to produce multi-vector patch embeddings (typically 1,024 vector tokens per page). Uses a ColBERT-style *Late Interaction* operator:
   $$S(q, D) = \sum_{i=1}^{|q|} \max_{j=1}^{|D|} \left( \mathbf{q}_i \cdot \mathbf{d}_j^\top \right)$$
 * **Advantage:** Native visual literacy. Seamlessly reads charts, font weights, graphical layout flow, and colors without OCR errors.
 * **Limitation:** Extremely high computational and storage overhead. Storing hundreds of 128-dimensional patch vectors per page across hundreds of financial filings creates severe vector memory bottlenecks, and downstream inference requires running a full multimodal VLM on every retrieved page.
+
+#### The Open Problem Left by Both Paradigms
+Paradigm A gives structure but is blind to content that only exists as pixels. Paradigm B is visually literate but expensive on every page. Neither answers the question that governs the cost of a real deployment: **for a given query, when is it worth paying for vision?** That is a *routing* problem, and it is the subject of §3.3.
+
+### 3.3 Visual Query Routing Strategies
+
+#### 3.3.1 Why Routing Is the Central Design Question
+The two paradigms in §3.2 differ by roughly two orders of magnitude in cost:
+
+```
+COST ASYMMETRY BETWEEN EXECUTION PATHS
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Path A — Text path (BM25 + dense vector over prose chunks)                    │
+│   Latency ~10–50 ms per query · Extra VRAM ~0 GB · Deterministic              │
+│                                                                              │
+│ Path B — Visual path (render page crop → VLM interpretation)                  │
+│   Latency ~2–8 s per crop    · Extra VRAM ~3–8 GB · Non-deterministic         │
+│                                                                              │
+│ Always Path A  → fails on charts, diagrams, scanned pages                     │
+│                  (FinanceBench: 19–35% accuracy, §3.1)                        │
+│ Always Path B  → unaffordable on a 4–12 GB on-premise GPU; saturates the      │
+│                  model queue and violates the "VLM only when needed" rule     │
+│                                                                              │
+│ ⇒ A routing policy  R(query, context) → execution path  is required.         │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+Routing is therefore not an optimisation added late; it is an architectural decision that determines latency, VRAM ceiling, and answer quality simultaneously.
+
+#### 3.3.2 Taxonomy of Routing Strategies in the Literature
+Five distinct families appear in recent work. They differ in *what signal* triggers the switch.
+
+**Strategy 1 — Query-complexity routing (Adaptive-RAG; Jeong et al., 2024).**
+A small classifier (a T5-large model) predicts the complexity of an incoming query and dispatches it to one of three execution paths: no retrieval at all, single-step retrieval, or multi-step iterative retrieval. Classification labels are collected automatically from the observed outcomes of the candidate strategies rather than human annotation.
+*Evidence:* reported gains in both accuracy and efficiency against static one-size-fits-all pipelines on open-domain QA benchmarks.
+*Transfer to finance:* the classification axis (trivial / single-hop / multi-hop) maps closely onto our own query classes — a single figure lookup, a comparison of two periods, and a calculation across pages.
+
+**Strategy 2 — Self-reflective escalation (Self-Route; Li et al., 2024).**
+Rather than predicting complexity up front, the generator is asked to *attempt* the cheap path first and then self-assess whether the retrieved evidence was sufficient. If the model judges the context insufficient, the query escalates to the expensive long-context path.
+*Evidence:* for Gemini-1.5-Pro, 81.74% of queries were answered at the retrieval step, with an average of ~61% fewer tokens than sending full context, while matching long-context accuracy within 2.2%.
+*Transfer to finance:* this is structurally identical to our reranker-confidence gate — a cheap attempt followed by an escalation or refusal decision — except that our escalation target is "refuse with `NOT_COVERED`" rather than "send more context".
+
+**Strategy 3 — Content-type (metadata) routing.**
+No learned model. The router inspects the structured metadata that the parser already produced for each chunk — `text`, `table`, `figure`, `scanned_page`, plus OCR confidence — and selects the path deterministically. No training data, no classifier, fully auditable.
+*Evidence:* this family is not usually presented as a benchmark contribution; it appears inside production visual-RAG systems as the routing layer above Paradigm A (§3.2), because TableFormer/Docling already emit element categories and bounding boxes.
+*Transfer to finance:* this is the natural fit for an on-premise system that must explain every decision at a defence.
+
+**Strategy 4 — Learned multi-model routing (RAGRouter; Zhang et al., 2025).**
+A trained router selects not a path but *which* retrieval-augmented LLM to invoke, using document embeddings plus "RAG capability" embeddings learned via contrastive loss. The authors additionally contribute a latency-aware variant: candidate models are pre-sorted by efficiency, and the router descends that list until the predicted quality gap exceeds a threshold $\theta$.
+*Evidence:* outperforms the best individual LLM and prior routers, with an explicit accuracy–latency frontier.
+*Transfer to finance:* directly relevant if Tier D laptops proxy queries to a teammate's machine (§4.2) — routing becomes model selection across heterogeneous hardware. Not appropriate for Prototype 1, which runs a single answer model per installation.
+
+**Strategy 5 — Self-routing over knowledge sources (SR-RAG; Wu et al., 2025).**
+Casts selective retrieval as a knowledge-source selection problem in which the model's own parametric knowledge is a first-class source alongside the external index. The model decides, inside a single left-to-right pass, whether to answer from memory, from retrieval, or to verbalise its own knowledge first.
+*Evidence:* 8.5% / 2.1% / 4.7% accuracy gains with 26% / 40% / 21% fewer retrievals across three 7B-class models.
+*Transfer to finance:* **rejected for our scope.** Allowing the model to answer from parametric memory is precisely the general-knowledge leakage that Gap 2 exists to prevent. The technique is instructive, but its default behaviour conflicts with our strict-grounding rule.
+
+#### 3.3.3 Comparative Summary of Routing Strategies
+
+| Strategy | Routing Signal | Learned Component | Escalation Target | Compatible with strict grounding? |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Query-complexity** (Jeong et al., 2024) | Predicted query difficulty | T5-large classifier | More retrieval steps | ✅ Yes |
+| **2. Self-reflective** (Li et al., 2024) | Model's judgement of context sufficiency | None (prompted self-assessment) | Larger context | ⚠️ Only if escalation is refusal |
+| **3. Content-type** (metadata) | Parser-emitted element category | None | VLM on figure/table/scanned | ✅ Yes |
+| **4. Learned multi-model** (Zhang et al., 2025) | Query + document embeddings | Contrastive router | Different LLM | ✅ Yes |
+| **5. Self-routing** (Wu et al., 2025) | Model's own knowledge state | Fine-tuned policy | Parametric memory | ❌ **No** — permits ungrounded answers |
+
+#### 3.3.4 Counter-Evidence That Must Be Stated Honestly
+Routing *within* a text pipeline presupposes that text retrieval is an adequate first stage. FinRAGBench-V (Zhao et al., 2025) contradicts that assumption for financial pages specifically. On its bilingual financial corpus (51,219 English pages), the vision-based retriever ColQwen2 reaches **Recall@10 = 85.86** in English, while the best text retriever, **BGE-M3, reaches 36.36** — a gap of roughly 49 points. On the Chinese subset the figures are 90.13 versus 42.71.
+
+This is the strongest published argument against a text-first architecture, and it must not be buried. Three responses are available to us:
+
+1. **Accept and defer.** Prototype 1 keeps hybrid text retrieval because ColQwen2 requires a GPU-resident ~2B VLM for indexing *and* query encoding, plus multi-vector storage per page (thousands of vectors per document). Our Tier B/C laptops (§4.2) cannot index a filing collection this way.
+2. **Route at the retrieval level too.** Later milestones may add a vision-retriever tier on the server configuration only, with text retrieval as the laptop fallback.
+3. **Measure it ourselves.** Our own benchmark protocol (§4.6 of `LOCAL_RAG_ARCHITECTURE.md`) is designed to produce exactly this number on our own PDFs. Until it does, the honest position is: *the literature suggests vision-first retrieval is materially better on financial documents; we are deferring it for hardware reasons and will quantify the cost of that deferral.*
+
+The same paper also shows the ceiling we are working under: GPT-4o reaches only **43.41% answer accuracy** in English on FinRAGBench-V, and while page-level citation recall is 75–93%, block-level citation recall collapses to 20–61%. Citation precision, not retrieval, is the harder problem — which is why Gap 3 is formulated as a deterministic backend check rather than a prompting instruction.
+
+#### 3.3.5 Routing Policy Adopted by Group 24
+We adopt a **two-stage hybrid** combining Strategy 3 (deterministic content-type gate) with the *refusal* variant of Strategy 2 (reranker confidence gate). We deliberately do not adopt a learned router in Prototype 1.
+
+```
+GROUP 24 ROUTING POLICY
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Query                                                                         │
+│   │                                                                           │
+│   ▼                                                                           │
+│ [Gate 1 — Retrieval]  Hybrid search: pgvector dense + Postgres FTS, fused     │
+│   │                   with RRF. Access policy applied inside SQL (§4.3).      │
+│   ▼                                                                           │
+│ [Gate 2 — Confidence]  bge-reranker-v2-m3 cross-encoder score                 │
+│   │                                                                           │
+│   ├── score < MIN_RELEVANCE_SCORE ──▶ NOT_COVERED + 3 closest documents       │
+│   │                                    (no LLM call; Gap 2)                    │
+│   ▼                                                                           │
+│ [Gate 3 — Content type]  Inspect chunk metadata of surviving top-k            │
+│   │                                                                           │
+│   ├── all chunks are `text` ─────────▶ Text path   (LLM only, ~50 ms)         │
+│   ├── any chunk is `figure` / `table` ▶ Visual path (render crop → VLM)       │
+│   └── any chunk is `scanned_page` ────▶ OCR text + Visual path                │
+│   ▼                                                                           │
+│ [Gate 4 — Citation]  LLM emits chunk IDs only; backend validates against      │
+│                      the retrieved set and strips any unverified citation     │
+│                      (Gap 3)                                                  │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Justification for the deterministic choice.**
+
+* **Auditability.** Every routing decision reduces to a stored field (`chunk.content_type`) or a numeric threshold, both of which can be printed in the UI and defended line by line. A learned classifier would require training data we do not have and would obscure the decision.
+* **No additional model.** A T5-large classifier (Strategy 1) or a contrastive router (Strategy 4) adds another artefact to load, version, and benchmark. Gate 3 costs one dictionary lookup.
+* **It composes with Gap 2.** Because the refusal gate sits *before* the routing gate, an under-confident query never reaches the VLM at all. A routed-but-unanswerable query therefore costs nothing rather than 8 seconds.
+* **It respects the hardware ceiling.** On a 4 GB laptop GPU the VLM and the answer LLM cannot both stay resident; Gate 3 ensures the VLM is loaded only for the minority of queries whose top-k chunks contain visual elements.
+
+**Known weakness.** Gate 3 inherits the parser's errors. A scanned page misclassified as `text`, or a borderless financial grid that TableFormer failed to detect (§3.2, Paradigm A limitation), routes to the text path and can produce a confidently wrong answer. Two mitigations are specified: (i) OCR confidence below a threshold forces the `scanned_page` branch regardless of the parser's label, and (ii) a low reranker score on a page whose text density is anomalously low is treated as a routing failure and escalates to the visual path instead of refusing. Validating that second heuristic is part of the M4 benchmark.
+
+### 3.4 Open-Source Vision-Language Models
+
+Routing only helps if the visual path is backed by a model that fits the hardware envelope. This subsection compares the open-weight VLMs that can be run locally through Ollama.
+
+#### 3.4.1 Candidate Comparison
+
+| Model family | Sizes available | Approx. Q4 VRAM | Document evidence | Licence | Multilingual coverage | Verdict |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Qwen2.5-VL** (Bai et al., 2025) | 3B / 7B / 32B / 72B | ~3.2 GB (3B)<br>~6.0 GB (7B) | Native dynamic-resolution ViT; robust structured extraction from invoices, forms and tables; explicit bounding-box localisation | Apache-2.0 | Broad; Khmer support to be verified at M4 | ✅ **Prototype 1 default** |
+| **Qwen3-VL** (Qwen Team, 2025) | 2B / 4B / 8B / 32B dense, 30B-A3B / 235B-A22B MoE | ~2.0 GB (2B)<br>~5.3 GB (8B) | 256K native context; QwenVL HTML and Markdown parsing; 32-language OCR; MMLongBench-Doc 56.2 (235B flagship) | Apache-2.0 | Broad; same family as above | 🔶 **M4 upgrade candidate** |
+| **Llama 3.2 Vision** (Meta, 2024) | 11B / 90B only | ~7.9 GB (11B)<br>~48 GB (90B) | DocVQA 88.4 ANLS, ChartQA 83.4, MMMU 50.7 (11B instruct) | Llama 3.2 Community Licence (EU excluded for multimodal) | 8 languages: EN, DE, FR, IT, PT, HI, ES, TH — **no Khmer** | ❌ **Rejected for Prototype 1** |
+| InternVL, MiniCPM-V, Gemma 3 | various | varies | Not shortlisted; no local benchmark yet | varies | varies | ⏸ Deferred to M4 |
+
+Metrics for Llama 3.2 Vision are the vendor-reported figures from Meta's model card; Qwen figures are quoted from their technical reports rather than reproduced by us. Neither source evaluates *financial* tables, which is precisely why the team benchmark in `model-comparison.md` is required before any default is locked.
+
+#### 3.4.2 Why Qwen2.5-VL Remains the Default
+* **It fits the smallest tier.** The 3B variant (~3.2 GB) can coexist with `qwen3:4b` on an 8 GB laptop; the 7B variant targets the server tier. This is the VRAM budget set out in §4.2.
+* **It localises, it does not merely describe.** Qwen2.5-VL is trained to emit bounding boxes, not just prose. That property is what allows a VLM answer to be tied back to a page region and rendered as a citation — the mechanism Gap 3 depends on.
+* **The licence is unqualified.** Apache-2.0 imposes no field-of-use restriction, which matters for a product installed on a client's own server.
+
+#### 3.4.3 Why Llama 3.2 Vision Is Rejected
+This rejection is explicit because it is the most likely question at a defence.
+
+1. **There is no small variant.** The 11B floor (~7.9 GB quantised) exceeds the entire VRAM budget of a Tier B/C machine, so the model cannot be a laptop default. Meta's own framing positions 11B for "consumer-size GPU" deployments, which is a narrower envelope than our Tier C.
+2. **The licence is not equivalent.** Llama 3.2 ships under a custom Community Licence, and the multimodal models are explicitly **not licensed for use by individuals or companies domiciled in the European Union**. Our product is installed on-premise at a customer's site; a licence whose geographic scope depends on the customer's location is an avoidable commercial risk.
+3. **It blocks the Phase 2 language requirement.** Llama 3.2's supported languages are English, German, French, Italian, Portuguese, Hindi, Spanish and Thai. Khmer is absent. Since the final system must answer English questions about Khmer documents and vice versa, a VLM without Khmer coverage is disqualified on roadmap grounds alone.
+4. **Known single-image limitation.** Popular inference implementations attend only to the last image supplied, constraining multi-crop and multi-page reasoning — the exact operation a table spanning two pages requires.
+
+Its benchmark numbers are respectable (DocVQA 88.4 is competitive), so the rejection is a fit decision, not a quality judgement. Recording it this way prevents the team from re-litigating the choice at every milestone.
+
+#### 3.4.4 Why Qwen3-VL Is the Upgrade Path
+Qwen3-VL (Qwen Team, 2025) is the same family, so an upgrade changes a configuration value rather than an architecture. It adds a 2B floor, a 256K context window that can hold several full filing pages at native resolution, a Markdown document-parsing mode described as more token-efficient than its HTML predecessor, and 32-language OCR. It remains Apache-2.0.
+
+It is **not** adopted for Prototype 1 because no independent benchmark of its financial-table behaviour exists yet and because stability matters more than capability before the Capstone I presentation. The decision is scheduled as an explicit M4 experiment, with `VLM_MODEL` in `.env` as the switch — consistent with the project rule that model names are configuration, never hardcoded.
 
 ---
 
@@ -232,7 +383,7 @@ Based on the survey of canonical RAG limitations, visual modeling trade-offs, an
   2. *Refusal Fallback (`NOT_COVERED`):* The system deterministically returns a structured refusal stating that accessible documents do not contain the evidence, providing summaries of the 3 closest documents within the user's SQL scope without generating speculative numbers.
 
 ### Gap 3: Hallucinated, Unverifiable Text Citations
-* **Deficiency in Prior Art:** As documented in *RGenCite (2024)*, allowing an LLM to generate inline citation markers in markdown text (e.g., `[Annual Report 2023, page 42]`) produces a citation hallucination rate of up to **22% to 28%**. Models invent page numbers that appear authoritative but do not contain the referenced figure.
+* **Deficiency in Prior Art:** Citation attribution degrades sharply as granularity tightens. On FinRAGBench-V, the strongest evaluated multimodal systems reach page-level citation recall of **75–93%**, but block-level recall — identifying the specific table cell or chart region that supports a claim — collapses to **20–61%** (Zhao et al., 2025). Permitting an LLM to emit free-form inline markers (e.g., `[Annual Report 2023, page 42]`) therefore produces citations that are plausible in form and often wrong in location; the model invents page numbers that appear authoritative but do not contain the referenced figure.
 * **Group 24 Technical Solution:** **Deterministic Metadata-Backed Citation Mapping**:
   1. The LLM prompt context labels chunks strictly with programmatic identifiers (`[Chunk ID: <uuid>]`).
   2. The LLM is constrained to cite only chunk IDs.
@@ -245,7 +396,7 @@ Based on the survey of canonical RAG limitations, visual modeling trade-offs, an
 
 The following matrix compares canonical RAG paradigms, existing visual RAG approaches, and the Group 24 architecture across critical engineering dimensions:
 
-| Dimension | Naive RAG (Lewis et al.) | Self-RAG (Asai et al.) | Corrective RAG (CRAG) | ColPali (Févry et al.) | Group 24 Architecture |
+| Dimension | Naive RAG (Lewis et al.) | Self-RAG (Asai et al.) | Corrective RAG (CRAG) | ColPali (Faysse et al.) | Group 24 Architecture |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Primary Document Ingestion** | Fixed-size text chunking | Sentence / paragraph chunking | Decompose-and-recompose text | Direct page image rasterization | **Dual-engine: PyMuPDF + Docling TableFormer** |
 | **Table Structure Preservation** | ❌ None (flattened text) | ❌ None | ❌ Low (sentence splitting) | ✅ High (visual patch encoding) | ✅ **High (Markdown tables + bounding boxes)** |
@@ -255,6 +406,8 @@ The following matrix compares canonical RAG paradigms, existing visual RAG appro
 | **Access Control (RBAC)** | Application / Prompt layer | Application layer | Application layer | Application layer | ✅ **Enforced in PostgreSQL queries** |
 | **Citation Attribution** | Raw text generation | Fine-tuned `[IsSup]` token | Sentence-level text span | Visual patch region | ✅ **Chunk-ID metadata mapping to page bounding boxes** |
 | **Hallucination Defense** | Soft system prompt | Reflection token penalties | Evaluator confidence check | VLM prompt grounding | ✅ **Hard reranker cutoff + `NOT_COVERED` refusal** |
+| **Visual Routing Policy** | — none | — none | — none | Always-vision, every retrieved page | ✅ **Deterministic content-type gate + reranker confidence cutoff (see §3.3.5)** |
+| **VLM Invocation Cost** | — | — | — | Full VLM per page: unaffordable on 4–12 GB local GPU | ✅ **On-demand only for top-k figures, tables and scanned pages** |
 | **Compute Overhead** | Very Low | High (fine-tuned model) | Moderate | Very High (1024 vectors/page) | **Balanced (Standard GPU / Laptop Tier)** |
 
 ---
@@ -267,10 +420,39 @@ The following matrix compares canonical RAG paradigms, existing visual RAG appro
 4. **Islam, S. R., Kim, D., & Thorne, J. (2023).** FinanceBench: A New Benchmark for Evaluating Financial Reasoning over Complex Documents. *arXiv preprint arXiv:2311.11944*.
 5. **Zhu, M., Pan, H., Zhou, F., Li, C., & Zhang, H. (2021).** TAT-QA: A Question Answering Benchmark on a Hybrid of Text and Table in Finance. *Proceedings of the 59th Annual Meeting of the Association for Computational Linguistics (ACL 2021)*, 3277–3286.
 6. **Chen, Z., Chen, W., Smiley, C., Shah, S., Borova, I., Langdon, D., Moussa, R., Beane, M., Huang, T., Routledge, B., & Wang, W. Y. (2021).** FinQA: A Dataset of Numerical Reasoning over Financial Data. *Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing (EMNLP 2021)*, 3697–3711.
-7. **Févry, T., Saulnier, L., & Mitchell, M. (2024).** ColPali: Efficient Document Retrieval with Vision Language Models. *arXiv preprint arXiv:2407.01449*.
-8. **Docling Technical Team. (2024).** Docling: Deep Document Parsing and Layout-Aware Extraction with TableFormer. *IBM Research Technical Report*. Open-source repository: `github.com/DS4SD/docling`.
-9. **VisR-RAG-Fin Authors. (2024).** An Empirical Study of Retrieval-Augmented Generation over Visually Rich Enterprise Financial Documents. *arXiv preprint*.
-10. **FinRAGBench-V Authors. (2024).** FinRAGBench-V: A Bilingual Benchmark for Multimodal Retrieval-Augmented Generation in Finance with Visual Grounding. *ACL Anthology*.
-11. **RGenCite Authors. (2024).** Evaluating and Mitigating Citation Hallucination in Grounded Document Generation. *Proceedings of the Association for Computational Linguistics*.
+7. **Faysse, M., Sibille, H., Wu, T., Omrani, B., Viaud, G., Hudelot, C., & Colombo, P. (2025).** ColPali: Efficient Document Retrieval with Vision Language Models. *International Conference on Learning Representations (ICLR 2025)*. arXiv:2407.01449.
+8. **Auer, C., Lysak, M., Nassar, A., Dolfi, M., Livathinos, N., Vagenas, P., Berrospi Ramis, C., Omenetti, M., Lindlbauer, F., Dinkla, K., Mishra, L., Kim, Y., Gupta, S., Teixeira de Lima, R., Weber, V., Morin, L., Meijer, I., Kuropiatnyk, V., & Staar, P. W. J. (2024).** Docling Technical Report. *IBM Research, AI4K Group*. arXiv:2408.09869.
+9. **Yu, S., Tang, C., Xu, B., Cui, J., Ran, J., Yan, Y., Liu, Z., Wang, S., Han, X., Liu, Z., & Sun, M. (2025).** VisRAG: Vision-based Retrieval-augmented Generation on Multi-modality Documents. *International Conference on Learning Representations (ICLR 2025)*. arXiv:2410.10594.
+10. **Zhao, S., Jin, Z., Li, S., & Gao, J. (2025).** FinRAGBench-V: A Benchmark for Multimodal RAG with Visual Citation in the Financial Domain. *Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing (EMNLP 2025)*, 4215–4249. arXiv:2505.17471.
+11. **Ye, X., Sun, R., Arık, S. Ö., & Pfister, T. (2024).** Effective Large Language Model Adaptation for Improved Grounding and Citation Generation. *Proceedings of the 2024 Conference of the North American Chapter of the Association for Computational Linguistics (NAACL 2024)*, 6237–6251.
 12. **Liu, N. F., Lin, K., Hewitt, J., Paranjape, A., Bevilacqua, M., Petroni, F., & Liang, P. (2023).** Lost in the Middle: How Language Models Use Long Contexts. *Transactions of the Association for Computational Linguistics (TACL)*, 12, 157–173.
 13. **Xiao, S., Liu, Z., Zhang, P., & Muennighoff, N. (2024).** C-Pack: Packaged Resources To Advance General Chinese and Multilingual Embedding (BGE-M3). *BAAI Research*. arXiv:2309.07597.
+14. **Jeong, S., Baek, J., Cho, S., Hwang, S. J., & Park, J. C. (2024).** Adaptive-RAG: Learning to Adapt Retrieval-Augmented Large Language Models through Question Complexity. *Proceedings of the 2024 Conference of the North American Chapter of the Association for Computational Linguistics (NAACL 2024)*, 7036–7050. DOI: 10.18653/v1/2024.naacl-long.389. arXiv:2403.14403.
+15. **Li, Z., Zhang, Y., Yang, X., Liu, X., Chen, Y., & Wang, Y. (2024).** Retrieval Augmented Generation or Long-Context LLMs? A Comprehensive Study and Hybrid Approach (Self-Route). *arXiv preprint arXiv:2407.16833*.
+16. **Zhang, J., Liu, X., Hu, Y., Niu, C., Wu, F., & Chen, G. (2025).** RAGRouter: Learning to Route Queries to Multiple Retrieval-Augmented Language Models. *Advances in Neural Information Processing Systems (NeurIPS 2025)*. arXiv:2505.23052.
+17. **Wu, D., Gu, J.-C., Chang, K.-W., & Peng, N. (2025).** Self-Routing RAG: Binding Selective Retrieval with Knowledge Verbalization. *arXiv preprint arXiv:2504.01018*.
+18. **Bai, S., Chen, K., Liu, X., Wang, J., Ge, W., Song, S., Dang, K., Wang, P., Wang, S., Tang, J., Zhong, H., Zhu, Y., Yang, M., Li, Z., Wan, J., Wang, P., Ding, W., Fu, Z., Xu, Y., Ye, J., Zhang, X., Xie, T., Cheng, Z., Zhang, H., Yang, Z., Xu, H., & Lin, J. (2025).** Qwen2.5-VL Technical Report. *arXiv preprint arXiv:2502.13923*.
+19. **Qwen Team, Alibaba Group. (2025).** Qwen3-VL Technical Report. *arXiv preprint arXiv:2511.21631*.
+20. **Meta AI. (2024).** Llama 3.2: Revolutionizing Edge AI and Vision with Open, Customizable Models — and the Llama 3.2 Vision model card. *Meta Platforms, Inc.* Released 25 September 2024.
+21. **Vidore / ILLUIN Technology. (2025).** ColQwen2: Vision-Language Document Retrieval Checkpoints Built on the Qwen2-VL Backbone. *Hugging Face Transformers model documentation.*
+22. **Nassar, A., Livathinos, N., Lysak, M., & Staar, P. (2022).** TableFormer: Table Structure Understanding with Transformers. *Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR 2022)*, 4614–4623.
+
+---
+
+## 8. Scope of This Review (SCRUM-189)
+
+Sections §3.3 and §3.4 were added under **SCRUM-189 (Literature Review — Visual RAG & Multimodal Document AI)**, covering the three items named in the task description:
+
+| SCRUM-189 requirement | Section |
+| :--- | :--- |
+| Multimodal RAG methods (ColPali, vision-in-the-loop, text-OCR) | §3.2 (Paradigms A and B) |
+| Visual query routing strategies | §3.3 |
+| Open-source VLMs (Qwen2.5-VL, Llama-Vision) | §3.4 |
+
+Three problems inherited from the earlier revision were corrected in the same change, after each source was checked against a primary index:
+
+1. **ColPali was attributed to the wrong authors** (previously "Févry et al."). Corrected to Faysse et al., ICLR 2025, in both §6 and §7.
+2. **Gap 3 cited an unsourced figure** — a "22%–28%" citation-hallucination rate. It is replaced by the measured FinRAGBench-V ranges: page-level citation recall 75–93%, block-level 20–61% (Zhao et al., 2025).
+3. **One reference could not be located in any index** (previously "VisR-RAG-Fin Authors, 2024"). It was not cited in the body text, so it was replaced by the verified VisRAG paper (Yu et al., ICLR 2025).
+
+A full record of sources, decisions, and corrections is kept in [`SCRUM-189_RESEARCH_NOTES.md`](SCRUM-189_RESEARCH_NOTES.md).
