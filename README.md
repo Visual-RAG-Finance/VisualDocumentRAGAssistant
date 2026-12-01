@@ -1,4 +1,4 @@
-# Finance Visual Document RAG Assistant
+# Visual Document RAG Assistant for Enterprise Finance
 
 **Group 24 · Capstone project (30 Sep 2026 – 31 Mar 2027)**
 
