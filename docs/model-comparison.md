@@ -3,6 +3,8 @@
 **Benchmark protocol:** [LOCAL_RAG_ARCHITECTURE.md §4.6](LOCAL_RAG_ARCHITECTURE.md#46-benchmark-protocol-m1--early-m2-repeated-in-m5).
 Run the same 10 English questions over 3 sample annual reports on every machine. Record all columns honestly — do not skip a row if the result is slow.
 
+For the text embedding comparison, use the [English embedding pilot](../evaluation/README.md).
+
 ---
 
 ## Why we chose these models (pre-benchmark rationale)
