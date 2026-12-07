@@ -1,158 +1,90 @@
-# `poc-visual/` — SCRUM-199 text-parsing baseline
+# Visual reading test pack
 
-The text half of the visual-reading PoC (docs/POC_PLAN.md story 1, subtask 2). It measures
-where **PyMuPDF / Docling TableFormer + Tesseract + a text-only Qwen3** succeeds on the shared
-corpus, and names the failure mode when it does not, so that SCRUM-200 has a baseline to beat
-with **cropped images + Qwen2.5-VL**.
+SCRUM-198 covers the inputs for the visual reading PoC. This pack has seven published financial PDFs and eight cases. The eighth case uses a tilted copy of the same MDF scan so the question and answer stay the same when the angle changes. The [PoC plan](../docs/POC_PLAN.md) describes the full benchmark.
 
-This folder is a standalone sandbox. It imports nothing from `backend/` and shares no
-database or schema with it, as required by docs/POC_PLAN.md section 1.
+| Source PDF | Local filename under `storage/` | PDF pages | Case file | What it tests |
+| --- | --- | --- | --- | --- |
+| [Apple FY2024 financial statement](https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf) | `apple-fy2024.pdf` | 1 | [`apple-fy2024-case.json`](apple-fy2024-case.json) | Read a digital table without cell borders, pick the full-year column, and preserve a negative amount in USD millions. |
+| [Rwanda Public Finance Management Reform Project FY2024 audit report](https://documents1.worldbank.org/curated/en/099030525100037771/pdf/P164807-cc8a05e6-1c2f-43af-8c65-fbf05a712e93.pdf#page=19) | `rwanda-pfm-fy2024-audit-report.pdf` | 19 | [`rwanda-pfm-fy2024-bank-charges-case.json`](rwanda-pfm-fy2024-bank-charges-case.json) | Find the bank charges row in a fully bordered table and pick the correct year and currency. |
+| [BeiGene FY2024 results filing](https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0327/2025032701037.pdf#page=6) | `beigene-fy2024.pdf` | 6–7 | [`beigene-fy2024-cash-flow-case.json`](beigene-fy2024-cash-flow-case.json) | Combine signed cash-flow values from two pages in USD thousands. |
+| [MSC Industrial Supply FY2024 investor presentation](https://filecache.investorroom.com/ir1_mscdirect/691/MSC_General_Investor_Presentation_Fiscal_2024_Q4.pdf#page=17) | `msc-fy2024-investor-presentation.pdf` | 17 | [`msc-fy2024-free-cash-flow-case.json`](msc-fy2024-free-cash-flow-case.json) | Match a bar's value to the correct year and distinguish full-year and quarterly free cash flow. |
+| [MSCI FY2024 annual report](https://www.msci.com/downloads/web/msci-com/annuals-and-proxies/2024-annual-report/MSCI%202024%20Annual%20Report.pdf#page=52) | `msci-fy2024-annual-report.pdf` | 52 | [`msci-fy2024-stock-performance-case.json`](msci-fy2024-stock-performance-case.json) | Follow three lines, compare their drops across two dates, and identify the series from the legend. |
+| [El Paso Employees Retirement Trust FY2024 financial report](https://www.eppension.org/documents/fund-overview/2024-Annual-Comprehensive-Financial-Report.pdf#page=92) | `el-paso-retirement-fy2024-financial-report.pdf` | 92 | [`el-paso-retirement-fy2024-pie-case.json`](el-paso-retirement-fy2024-pie-case.json) | Match a pie slice to the right label and distinguish actual and target percentages. |
+| [Management and Development Foundation FY2024 audit report](https://www.mdfpk.org/documents/auditreports/Annual-Audit-Report-2023-2024.pdf#page=4) | `mdf-fy2024-audit-report.pdf` | 4 | [`mdf-fy2024-clean-scan-case.json`](mdf-fy2024-clean-scan-case.json) | Read a clean image-only scan, pick the 2024 column, and preserve the currency. |
+| MDF audit report, generated 5° tilted copy of page 4 | `mdf-fy2024-tilted-scan.pdf` | 1 | [`mdf-fy2024-tilted-scan-case.json`](mdf-fy2024-tilted-scan-case.json) | Compare reading the same table and question before and after a clockwise tilt. |
 
-## What it does
+## Prepare the cases
 
-For every row in `evaluation/questions.json`:
+1. Create `storage/` inside `poc-visual/` and save the seven published source PDFs there using the filenames in the table. The commands below generate the tilted copy locally.
+2. From `poc-visual/`, use Python 3.12, install PyMuPDF, and run the commands in order. The scripts check each PDF against the checksum recorded in its case file before rendering.
 
-1. builds the evidence text for the row's cited pages, using the chosen route
-2. asks a local model through Ollama with a grounded prompt that reuses the rules in
-   AGENTS.md section 4 (evidence only, `NOT_COVERED` when the evidence does not answer)
-3. scores the answer against the gold value, allowing for unit conversion
-4. classifies the failure mode when the answer is wrong
-5. writes one CSV row per question with latency, memory and the failure mode
+   ```powershell
+   python -m pip install pymupdf==2.2
+   python prepare_case.py apple-fy2024-case.json
+   python prepare_case.py rwanda-pfm-fy2024-bank-charges-case.json
+   python prepare_case.py beigene-fy2024-cash-flow-case.json
+   python prepare_case.py msc-fy2024-free-cash-flow-case.json
+   python prepare_case.py msci-fy2024-stock-performance-case.json
+   python prepare_case.py el-paso-retirement-fy2024-pie-case.json
+   python prepare_case.py mdf-fy2024-clean-scan-case.json
+   python make_tilted_scan.py mdf-fy2024-tilted-scan-case.json
+   python prepare_case.py mdf-fy2024-tilted-scan-case.json
+   ```
 
-## Running it
+3. Open the full-page and crop PNGs under `storage/<case-id>/`. A complete run produces nine of each. Each case file records its PDF page numbers, crop coordinates, question, and expected answer. The crop coordinates use PDF points measured from the top left of the displayed page. The BeiGene outputs put the source page number in each filename.
 
-Run from `poc-visual/` with its own venv. The project venv is built from a uv-managed Python
-whose DLLs are blocked by this machine's Application Control policy, so `uv run` from the
-repository root fails here; `poc-visual/.venv` is built from a normal Python 3.12 install and
-works.
+## Use the same cases in both runs
 
-```powershell
-cd poc-visual
-py -3.12 -m venv .venv                              # once, if .venv is missing
-uv pip install --python .venv/Scripts/python.exe pymupdf pytest httpx
+| Jira task | Evidence to pass to the model |
+| --- | --- |
+| SCRUM-199, text baseline | Process the listed PDF pages with Docling and use Tesseract OCR for the image-only MDF cases. Give text-only Qwen3 the extracted evidence. Save the extracted text so an incorrect answer can be traced back to extraction or answering. |
+| SCRUM-200, image run | Give Qwen2.5-VL the crop PNGs from the same case. For BeiGene, send both crops in page order. |
 
-# 1. Extraction only: no model, no GPU. Do this first.
-.venv/Scripts/python.exe benchmark.py --extract-only
+Use the same `question` from the case file in both runs. Save responses by case ID and model version, then use `expected_answer` to score them. Keep the expected answer out of both model inputs.
 
-# 2. The two routes that work here, one model at a time.
-.venv/Scripts/python.exe benchmark.py --route text --model qwen3:4b
-.venv/Scripts/python.exe benchmark.py --route ocr  --model qwen3:4b
+## Run the image test
 
-# 3. Both models in one file, for the 4b vs 8b comparison.
-.venv/Scripts/python.exe benchmark.py --route text --model qwen3:4b --model qwen3:8b
-```
-
-On a machine without the DLL policy, `uv run --with pymupdf python benchmark.py ...` from
-`backend/` works too.
-
-Output goes to `poc-visual/results/<route>.csv` (git-ignored), one file per route with a
-model column, so `--model qwen3:4b --model qwen3:8b` produces a directly comparable file.
-
-### Routes
-
-| Route | Parser | Use it for |
-| :---- | :---- | :---- |
-| `text` | `page.get_text()` | Lower bound: what a plain PDF text layer gives you |
-| `text+tables` | text plus PyMuPDF `find_tables()` as markdown | Born-digital tables (blocked on this machine) |
-| `ocr` | text, falling back to Tesseract when a page has no text layer | The realistic pipeline: digital pages parsed, scans OCR'd |
-| `docling` | Docling TableFormer, exported to markdown per page | The subtask's named parser; slow, cached by PDF hash |
-
-`ocr` is the route to quote as "the text baseline", because it is what the product would
-actually do: use the text layer where it exists and OCR where it does not.
-
-### Options worth knowing
-
-| Flag | Why it exists |
-| :---- | :---- |
-| `--extract-only` | Skips the model entirely; proves parsing before spending GPU time |
-| `--model` | Repeatable: `--model qwen3:4b --model qwen3:8b` compares in one file |
-| `--answerable-only` | Skips the five trap rows when you only care about numeric accuracy |
-| `--rel-tol` | Numeric tolerance, default 0.01 (1 %) |
-| `--transport` | `auto` uses Python sockets when available, else the curl binary |
-
-Configuration comes from the environment, matching `backend/app/config.py`:
-`LLM_BASE_URL`, `LLM_MODEL`, `LLM_NUM_CTX`, `OCR_LANGS`. Nothing is hardcoded.
-
-## Scoring and failure modes
-
-`score.py` grades each answer: `correct`, `incorrect`, `incorrect_not_covered`,
-`needs_manual_review` (prose, scored by hand per docs/PLAN.md section 1), and
-`not_covered_ok` / `not_covered_fail` for the traps.
-
-`classify_failure` names why an answer failed. The four modes the subtask asks for, plus the
-extra ones the corpus needed:
-
-| Mode | Meaning |
-| :---- | :---- |
-| `missing_header` | Right number, no unit — the column header was lost |
-| `missing_period` | Right number and unit, no reporting period |
-| `clipped_negative` | Parentheses lost: `(1,240)` reported as `1,240` |
-| `scrambled_scan` | OCR output too short or too low in real characters to be table text |
-| `unread_chart` | A chart page produced no evidence or no number |
-| `no_evidence_extracted` | A text page yielded nothing |
-| `ocr_misread` | OCR produced plausible but wrong values |
-| `hallucinated_number` | A value-sized number that appears nowhere in the evidence |
-| `wrong_value` | A wrong but context-plausible value |
-| `refused_answerable` | The model refused a question it could have answered |
-| `answered_out_of_scope` | The model answered a trap |
-| `needs_human_review` | Prose answer awaiting manual scoring |
-
-Known limitation: a correct number anywhere in the answer counts, even if the model also
-states a wrong one. Spot-check surprising `correct` verdicts before they reach the findings
-file.
-
-## Model behaviour notes
-
-- **Reasoning is always on.** This Ollama build ignores `think: false` for Qwen3, so replies
-  open with a reasoning trace. The prompt therefore asks for a closing `FINAL:` line and
-  scoring reads only that line. `Answer.reasoned` records whether reasoning appeared.
-- **Native `/api/chat`, not `/v1/chat/completions`.** Chosen so both transports send the same
-  payload. The product will use the OpenAI-compatible client; this is a deliberate PoC
-  deviation, recorded here and in `visual-findings.md`.
-
-## Fixtures
-
-Two synthetic documents exist because the corpus could not cover two cases. Re-create them
-with `uv run --with pymupdf --with pillow python ../evaluation/make_fixtures.py`:
-
-- `poc-nvidia-raster-chart.pdf` — NVIDIA's GAAP bar charts rendered to pixels, so the numbers
-  exist only as image. The real report's charts carry live text labels and cannot test the
-  vision route.
-- `poc-cambodia-degraded-scan.pdf` — the Cambodia budget statement rotated 3°, downscaled and
-  JPEG-crushed, i.e. the photographed-page case.
-
-## Tests
-
-`tests/test_score.py` covers scoring and every failure rule, with no model, GPU or PDF.
+Once Ollama is running locally with `qwen2.5vl:3b` available, run the following in PowerShell from this folder. Pick the case file to test. The command sends the question and the crop images in page order and saves the raw response locally.
 
 ```powershell
-cd backend
-uv run pytest ../poc-visual/tests
+$case = Get-Content -Raw beigene-fy2024-cash-flow-case.json | ConvertFrom-Json
+$output = Join-Path storage $case.id
+$images = @(Get-ChildItem -LiteralPath $output -Filter '*-crop.png' -File |
+    Sort-Object Name | ForEach-Object { [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) })
+$request = @{
+    model = 'qwen2.5vl:3b'
+    stream = $false
+    messages = @(@{
+        role = 'user'
+        content = "Use only the supplied images to answer. $($case.question) Say if the answer is missing."
+        images = $images
+    })
+} | ConvertTo-Json -Depth 5
+$result = Invoke-RestMethod 'http://127.0.0.1:11434/api/chat' `
+    -Method Post -ContentType 'application/json' -Body $request
+$result | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $output 'qwen2.5vl-3b.json')
+$result.message.content
 ```
 
-`pytest` cannot start in `backend/.venv` on this machine (`unicodedata.pyd` is blocked), so
-use the sandbox venv instead:
+## Scoring notes
 
-```powershell
-cd poc-visual
-.venv/Scripts/python.exe -m pytest tests -q
-```
+For Apple, the correct answer is **-565 million USD** for the twelve months ended September 30, 2023. For BeiGene, require both signed inputs and the total **-140,631 + 193,449 = 52,818 USD thousand** for FY2024.
 
-## Environment status
+For Rwanda's bordered table, the Bank charges row shows **11,987 Rwandan francs** for the 12 months ended June 30, 2024. The previous year shows 12,007. The table prints the currency as `Frw`, and the PDF has an embedded text layer.
 
-Diagnosed on this machine; the policy blocks unsigned binary extensions, which is why three
-tools behave differently here than on a normal laptop.
+For MSC, the full-year bar shows **311.3 million USD**. The adjacent quarterly chart shows **81.2 million USD** for Q4 2024. The bar label appears in the PDF text layer, and the surrounding prose on page 17 does not repeat it. This case tests whether the model associates the amount with the correct chart and year.
 
-| Tool | State |
-| :---- | :---- |
-| Tesseract 5.4 | Installed and working; found via `tesseract_command()` even without a PATH entry |
-| Ollama 0.40 | Installed; `qwen3:4b` and `qwen3:8b` pulled |
-| Python sockets | Working in `poc-visual/.venv` (built from Python 3.12.10). **Blocked** in the uv-managed Python that `backend/.venv` uses, which is why the curl transport exists |
-| pytest | Working in `poc-visual/.venv`. **Blocked** in `backend/.venv` (`unicodedata.pyd`) |
-| PyMuPDF `find_tables()` | Working in `poc-visual/.venv`. **Blocked** in `backend/.venv` (`_socket.pyd`) |
-| Docling | Installed, **cannot import here**: it needs pandas, and `pandas/_libs/tslibs/offsets` is blocked. `numpy` and `torch` import fine, so this is the one remaining blocker |
+For MSCI, the expected line is **MSCI Inc.** The table below the graph verifies that its plotted investment value fell by $56 from year-end 2021 to year-end 2022. The image crop contains only the graph, including its axes and legend. Score the name of the line. The exact dollar amounts in the table are for verification.
 
-The practical consequence: the `text`, `text+tables` and `ocr` routes all run here, and only
-the `docling` route has to be run on another machine. That is a machine limit, not a code
-limit - the route is implemented, cached, and ready.
+For El Paso, the actual private equity slice is labeled **15%**. The target pie chart shows 13%. The detailed table below the crop lists the actual allocation as 15.2%. Score the whole percentage shown on the actual pie chart.
 
+For MDF, the cash and bank balance is **36,996,605 Pakistani rupees** as of June 30, 2024. The source page is an image with no embedded text, so use OCR for the text run. The crop keeps both year columns and the rupee labels.
+
+Use the same MDF question and answer for the clean and tilted cases. The one-page tilted PDF rotates the original scan by 5° clockwise at 270 DPI and expands the canvas to keep the document visible. It adds one test case from an existing source. Save the OCR output from each version before comparing the models' answers.
+
+---
+
+## Benchmark harness
+
+The runner, scorer and failure-mode analysis that execute these cases live in
+[HARNESS.md](HARNESS.md). Run the cases with that document, not this one.

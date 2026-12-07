@@ -15,3 +15,10 @@ The Eraser views below have not been synchronized with the local search-scope, r
 
 - [Architecture](https://app.eraser.io/workspace/mIiy5unyw65yZsbx8WHX?origin=share)
 - [Draft map flow](https://app.eraser.io/map/7zBk5PCiLizybiINm5vkH?origin=share)
+
+---
+
+## Synchronized Eraser Diagram-as-Code Specifications
+
+The complete, up-to-date Diagram-as-Code source blocks for Eraser (Architecture, Ingestion, and Question-Answering with rich tech icons and layered groupings) are maintained in:
+👉 [eraser-architecture-diagrams.md](eraser-architecture-diagrams.md)
