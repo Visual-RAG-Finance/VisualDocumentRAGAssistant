@@ -23,6 +23,13 @@ evaluation/documents/*
 evaluation/results/*
 !evaluation/results/.gitkeep
 
+# PoC run output (scratch CSVs, not deliverables)
+poc-visual/results/
+# PoC parse cache (Docling output keyed by PDF hash)
+poc-visual/cache/
+# PoC sandbox virtualenv
+poc-visual/.venv/
+
 # OS / editors
 .DS_Store
 Thumbs.db

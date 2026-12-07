@@ -1,0 +1,182 @@
+{
+  "description": "Shared edge-case PDF corpus for the PoC benchmark matrix and the M3 evaluation set. The PDFs themselves are never committed; this manifest is the contract everyone codes against.",
+  "sources": [
+    "docs/POC_PLAN.md section 2.1 (6-10 PDFs, ~150-300+ pages)",
+    "docs/PLAN.md section 1 (30 questions from 3 real annual reports)"
+  ],
+  "rules": [
+    "Documents live in evaluation/documents/ and are git-ignored (.gitignore line 21).",
+    "Every document is identified by the 'id' below; questions reference that id, not a file path.",
+    "Page numbers in evaluation/questions.json are 1-based PDF page indices. Do not use the printed page number: in the Walmart 10-K they happen to match, but in the NVIDIA annual report PDF page 13 is printed as page 2 of the report.",
+    "Add a document by appending an entry with status 'available' and its real sha256.",
+    "Only documents listed here may be cited by a question. A document under 'prototype_2_candidates' is not part of the Prototype 1 corpus."
+  ],
+  "documents": [
+    {
+      "id": "walmart-2024-10k",
+      "title": "Walmart Inc. 2024 Annual Report (Form 10-K, fiscal year ended 31 January 2024)",
+      "file": "evaluation/documents/2024_Walmart_Annual_Report.pdf",
+      "sha256": "1da7d04d2a7367713990810aa4b33dd6bf5e6093e28b6e1f564d145985a43bcd",
+      "page_count": 180,
+      "source_url": "https://stock.walmart.com/financials/annual-reports",
+      "license": "public-company-disclosure",
+      "status": "available",
+      "kind": "born_digital_filing",
+      "covers_categories": ["digital_prose_and_multipage_lookup", "complex_tables", "multi_value_calculation"],
+      "notes": "Plain SEC filing: selectable text on 178 of 180 pages, no chart pages, no scanned pages."
+    },
+    {
+      "id": "nvidia-2024-ar",
+      "title": "NVIDIA Corporation 2024 Annual Report (fiscal year 2024)",
+      "file": "evaluation/documents/2024-Nvidia_Annual_Report.pdf",
+      "sha256": "b5751f4bb240eeb63d119211d6cc495e1d623897f1f2af1887e387bad1404c84",
+      "page_count": 174,
+      "source_url": "https://investor.nvidia.com/financial-info/annual-reports-and-proxies",
+      "license": "public-company-disclosure",
+      "status": "available",
+      "kind": "glossy_annual_report",
+      "covers_categories": ["digital_prose_and_multipage_lookup", "complex_tables"],
+      "notes": "Glossy report with 35 image-heavy pages, but its bar charts are vector graphics whose data labels are selectable text, so the text path reads them. Useful as a layout-distractor document, not as a vision-only case."
+    },
+    {
+      "id": "alphabet-2024-10k",
+      "title": "Alphabet Inc. 2024 Annual Report (Form 10-K, fiscal year ended 31 December 2024)",
+      "file": "evaluation/documents/2024_Alphabet_Annual_Report.pdf",
+      "sha256": "745700dad59d69a137d705194b7944c91dc1fb1d5de6b3866df0da7db9cee2d6",
+      "page_count": 110,
+      "source_url": "https://abc.xyz/investor/",
+      "license": "public-company-disclosure",
+      "status": "available",
+      "kind": "born_digital_filing",
+      "covers_categories": ["digital_prose_and_multipage_lookup", "complex_tables", "multi_value_calculation"],
+      "notes": "Second company for retrieval distractors against Walmart and the other filings."
+    },
+    {
+      "id": "amazon-2024-10k",
+      "title": "Amazon.com Inc. 2024 Annual Report (Form 10-K)",
+      "file": "evaluation/documents/2024_Amazon_Annual_Report.pdf",
+      "sha256": "d6c8919af431fbf38d5d92f2060ba8f45d084f26495c6f17ce81232102977908",
+      "page_count": 91,
+      "source_url": "https://ir.aboutamazon.com/annual-reports-proxies-and-shareholder-letters",
+      "license": "public-company-disclosure",
+      "status": "available",
+      "kind": "born_digital_filing",
+      "covers_categories": ["digital_prose_and_multipage_lookup", "complex_tables"],
+      "notes": "Third company for retrieval distractors; also the target of the wrong-company trap question wmt-024."
+    },
+    {
+      "id": "apple-2024-10k",
+      "title": "Apple Inc. 2024 Annual Report (Form 10-K)",
+      "file": "evaluation/documents/2024_Apple_Annual_Report.pdf",
+      "sha256": "ec74758cd767465362c641cf2fd5d8fedd477aed2bf7f62117e67610435dcb88",
+      "page_count": 121,
+      "source_url": "https://investor.apple.com/",
+      "license": "public-company-disclosure",
+      "status": "available",
+      "kind": "born_digital_filing",
+      "covers_categories": ["digital_prose_and_multipage_lookup", "complex_tables"],
+      "notes": "Fourth company for retrieval distractors."
+    },
+    {
+      "id": "microsoft-2024-ar",
+      "title": "Microsoft Corporation 2024 Annual Report",
+      "file": "evaluation/documents/2024_Microsoft_Annual_Report.pdf",
+      "sha256": "9a86bef8c4fbde1d44fc03aeb0eb08c296bd596a4b8bde9cc2263d5fd3e2585d",
+      "page_count": 91,
+      "source_url": "https://www.microsoft.com/investor/reports/ar24/index.html",
+      "license": "public-company-disclosure",
+      "status": "available",
+      "kind": "born_digital_filing",
+      "covers_categories": ["digital_prose_and_multipage_lookup", "complex_tables"],
+      "notes": "Fifth company for retrieval distractors."
+    },
+    {
+      "id": "cambodia-fs-2024",
+      "title": "Financial Statements of the Royal Government of Cambodia, fiscal year ended 31 December 2024",
+      "file": "evaluation/documents/FS_2024.pdf",
+      "sha256": "e348e1cabd8193b47a0d0839f30303451e75ed467508445bae295f90a6ccd971",
+      "page_count": 43,
+      "source_url": "https://mef.gov.kh/",
+      "license": "public-sector-disclosure",
+      "status": "available",
+      "kind": "mixed_scanned_and_digital",
+      "covers_categories": ["scanned_pages", "complex_tables", "digital_prose_and_multipage_lookup"],
+      "notes": "The scanned-page example. Pages 5, 18, 20, 21 and 23 have no text layer at all and are scanned with official seals and wet signatures; the remaining pages are born-digital. Amounts are stated in million Riels, which is a useful unit trap for numeric answers. Text is English."
+    },
+    {
+      "id": "nvidia-raster-chart",
+      "title": "NVIDIA GAAP Results charts, rasterised (synthetic fixture)",
+      "file": "evaluation/documents/poc-nvidia-raster-chart.pdf",
+      "sha256": "86df504ac0f12eb053646e068a7511cd3bb17af48da5d765eb9cd5f75930b737",
+      "page_count": 1,
+      "source_url": "derived from nvidia-2024-ar page 13 by evaluation/make_fixtures.py",
+      "license": "public-company-disclosure",
+      "status": "available",
+      "kind": "synthetic_raster_chart",
+      "covers_categories": ["visual_only_charts"],
+      "notes": "The only truly visual-only case in the corpus. Three bar charts whose labels ($27.0B, $60.9B, 56.8%, 72.7%, $1.74, $11.93) exist as pixels with no text layer, so the text route must fail and OCR or the VLM must be used. Generated, not downloaded: re-create it with make_fixtures.py."
+    },
+    {
+      "id": "cambodia-degraded-scan",
+      "title": "Cambodia statement III, rotated and degraded (synthetic fixture)",
+      "file": "evaluation/documents/poc-cambodia-degraded-scan.pdf",
+      "sha256": "0d7a3d983ee26d22d356777c8d545d9f38ee305bfb39b393ea4d72ebd53951f6",
+      "page_count": 1,
+      "source_url": "derived from cambodia-fs-2024 page 21 by evaluation/make_fixtures.py",
+      "license": "public-sector-disclosure",
+      "status": "available",
+      "kind": "synthetic_degraded_scan",
+      "covers_categories": ["scanned_pages"],
+      "notes": "Page 21 rotated 3 degrees, downscaled to 45 percent and saved as a low-quality JPEG, which is the photographed-page case docs/POC_PLAN.md asks for. Same numbers as cam-031, so the two rows measure clean scan versus degraded scan."
+    }
+  ],
+  "required_categories": [
+    {
+      "category": "digital_prose_and_multipage_lookup",
+      "poc_plan_requirement": "2-3 born-digital annual reports, multi-column prose, cross-company terminology overlap",
+      "status": "covered",
+      "covered_by": [
+        "walmart-2024-10k",
+        "alphabet-2024-10k",
+        "amazon-2024-10k",
+        "apple-2024-10k",
+        "microsoft-2024-ar",
+        "cambodia-fs-2024"
+      ],
+      "needs": "Nothing. Six companies give real cross-company distractors."
+    },
+    {
+      "category": "complex_tables",
+      "poc_plan_requirement": "Borderless footnote tables, landscape statements, multi-page split balance sheets, parenthetical negatives (1,240), mixed unit headers",
+      "status": "covered",
+      "covered_by": ["walmart-2024-10k", "nvidia-2024-ar", "cambodia-fs-2024"],
+      "needs": "Check for a genuine borderless/footnote table and a '$ in thousands' vs '$ in millions' pair; the pack has parenthetical negatives and multi-page statements already."
+    },
+    {
+      "category": "visual_only_charts",
+      "poc_plan_requirement": "Bar, grouped-bar, line-trend, pie/waterfall charts where values exist only in pixels",
+      "status": "covered",
+      "covered_by": ["nvidia-raster-chart"],
+      "needs": "Nothing for grouped bars. A pie or waterfall chart would widen the test but is not required to measure the route. Note that the real NVIDIA report is NOT a valid case: its charts are vector graphics with live text labels, which is why the synthetic fixture exists."
+    },
+    {
+      "category": "scanned_pages",
+      "poc_plan_requirement": "At least 1 clean high-DPI scan and 1 skewed/low-DPI or photographed statement page",
+      "status": "covered",
+      "covered_by": ["cambodia-fs-2024", "cambodia-degraded-scan"],
+      "needs": "Nothing. cambodia-fs-2024 supplies the clean scans and cambodia-degraded-scan supplies the rotated, low-DPI version of the same page, so clean versus degraded is a controlled comparison. Those pages also cover the table edge cases: parenthetical negatives (189,413) and (114,414), a unit header of 'Amount in million Riels', and rule-separated totals with no vertical borders."
+    }
+  ],
+  "prototype_2_candidates": [
+    {
+      "id": "mango-guidelines-khmer",
+      "title": "Final Mango Guidelines (Khmer version)",
+      "file": "evaluation/documents/Final-Mango-Guidelines-Khmer-Version.pdf",
+      "sha256": "8a1766f0db3886cd4e4ba3a75354a4a008aa8cbef68aa1cde999786fd9f5e9c7",
+      "page_count": 71,
+      "status": "available_out_of_scope",
+      "kind": "khmer_document",
+      "notes": "71 pages, 87,811 Khmer characters, 7 scanned pages. Agronomic guidance, not a financial document. Held for Prototype 2 language work only - do not add it to the Prototype 1 corpus or cite it from questions.json, because AGENTS.md section 1 keeps Khmer out of Prototype 1."
+    }
+  ]
+}
