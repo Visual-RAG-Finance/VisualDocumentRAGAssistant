@@ -183,11 +183,22 @@ def _docling_pages(document: object) -> dict[int, str]:
     return {page: "\n\n".join(chunks) for page, chunks in pages.items()}
 
 
-def docling_pages(pdf_path: Path, cache_dir: Path) -> dict[int, str]:
+def docling_pages(
+    pdf_path: Path, cache_dir: Path, only_pages: set[int] | None = None
+) -> dict[int, str]:
     """Run Docling TableFormer on a PDF and return markdown per page, cached by content hash.
 
     Docling takes minutes on a long filing, so the result is cached under
     ``poc-visual/cache/docling/<sha256>.json``. Delete that file to force a re-parse.
+
+    ``only_pages`` limits the parse to the given 1-based page numbers. The image fallback
+    renders only those pages, which matters because a 60-page 10-K costs minutes per parse.
+
+    When the native PDF backend cannot load (``docling-parse`` is a compiled extension that
+    Application Control can block), the pages are rendered to images with PyMuPDF and fed to
+    Docling's image backend instead. TableFormer still predicts table structure from the page
+    image, which is what it does regardless of backend; the difference is that the text comes
+    from Docling's own OCR rather than the PDF text layer.
     """
     import hashlib
     import json
@@ -197,6 +208,9 @@ def docling_pages(pdf_path: Path, cache_dir: Path) -> dict[int, str]:
     from docling.document_converter import DocumentConverter, PdfFormatOption
 
     digest = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+    if only_pages:
+        page_key = ",".join(str(page) for page in sorted(only_pages))
+        digest = hashlib.sha256(f"{digest}:{page_key}".encode()).hexdigest()
     cache_path = cache_dir / "docling" / f"{digest}.json"
     if cache_path.exists():
         payload = json.loads(cache_path.read_text(encoding="utf-8"))
@@ -208,12 +222,26 @@ def docling_pages(pdf_path: Path, cache_dir: Path) -> dict[int, str]:
     converter = DocumentConverter(
         format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline)}
     )
-    result = converter.convert(str(pdf_path))
-    pages = _docling_pages(result.document)
-    if not pages:
-        # Some builds do not expose provenance on every item; fall back to whole-document
-        # markdown attached to page 1 so the run still produces evidence.
-        pages = {1: result.document.export_to_markdown()}
+    try:
+        result = converter.convert(str(pdf_path))
+        pages = _docling_pages(result.document)
+        if only_pages:
+            pages = {page: text for page, text in pages.items() if page in only_pages}
+        if not pages:
+            # Some builds do not expose provenance on every item; fall back to whole-document
+            # markdown attached to page 1 so the run still produces evidence.
+            pages = {1: result.document.export_to_markdown()}
+    except Exception as exc:  # only the PDF backend failure is recoverable
+        message = str(exc)
+        if "docling-parse" not in message and "pdf_parsers" not in message:
+            raise
+        print(
+            "Docling PDF backend unavailable (blocked compiled parser); "
+            "falling back to rendered page images."
+            + (f" Pages: {sorted(only_pages)}" if only_pages else ""),
+            flush=True,
+        )
+        pages = _docling_pages_via_images(pdf_path, only_pages=only_pages)
 
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     cache_path.write_text(
@@ -222,6 +250,37 @@ def docling_pages(pdf_path: Path, cache_dir: Path) -> dict[int, str]:
         ),
         encoding="utf-8",
     )
+    return pages
+
+
+def _docling_pages_via_images(
+    pdf_path: Path, dpi: int = 200, only_pages: set[int] | None = None
+) -> dict[int, str]:
+    """Render PDF pages to PNG and run Docling's image backend over them.
+
+    Used only when the native PDF backend cannot load. Returns markdown keyed by 1-based page
+    number so the caller can treat it exactly like a normal Docling parse.
+    """
+    import tempfile
+
+    from docling.datamodel.base_models import InputFormat
+    from docling.document_converter import DocumentConverter
+
+    converter = DocumentConverter(allowed_formats=[InputFormat.IMAGE])
+    pages: dict[int, str] = {}
+    document = pymupdf.open(pdf_path)
+    try:
+        with tempfile.TemporaryDirectory() as workdir:
+            for index in range(document.page_count):
+                page_no = index + 1
+                if only_pages and page_no not in only_pages:
+                    continue
+                image_path = Path(workdir) / f"page-{page_no}.png"
+                document[index].get_pixmap(dpi=dpi).save(image_path)
+                result = converter.convert(str(image_path))
+                pages[page_no] = result.document.export_to_markdown()
+    finally:
+        document.close()
     return pages
 
 

@@ -203,6 +203,18 @@ def run_with_model(
     records = []
     cache: dict[str, Any] = {}
     docling_cache: dict[str, dict[int, str]] = {}
+    if route == "docling":
+        # Parse only the pages the selected questions cite. The image fallback renders one
+        # PNG per page, and a 60-page 10-K would otherwise cost minutes for no extra evidence.
+        needed: dict[str, set[int]] = defaultdict(set)
+        for row in questions:
+            needed[row["document"]].update(int(page) for page in row.get("pages", []))
+        for document_id, only_pages in needed.items():
+            docling_cache[document_id] = extract.docling_pages(
+                extract.document_path(documents[document_id]),
+                Path(__file__).resolve().parent / "cache",
+                only_pages=only_pages,
+            )
     for row in questions:
         document_id = row["document"]
         if document_id not in cache:

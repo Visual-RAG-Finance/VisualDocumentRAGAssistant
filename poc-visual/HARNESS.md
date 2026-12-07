@@ -149,10 +149,38 @@ tools behave differently here than on a normal laptop.
 | Ollama 0.40 | Installed; `qwen3:4b` and `qwen3:8b` pulled |
 | Python sockets | Working in `poc-visual/.venv` (built from Python 3.12.10). **Blocked** in the uv-managed Python that `backend/.venv` uses, which is why the curl transport exists |
 | pytest | Working in `poc-visual/.venv`. **Blocked** in `backend/.venv` (`unicodedata.pyd`) |
-| PyMuPDF `find_tables()` | Working in `poc-visual/.venv`. **Blocked** in `backend/.venv` (`_socket.pyd`) |
-| Docling | Installed, **cannot import here**: it needs pandas, and `pandas/_libs/tslibs/offsets` is blocked. `numpy` and `torch` import fine, so this is the one remaining blocker |
+| PyMuPDF `find_tables()` | **Blocked in `poc-visual/.venv` as well** (`_features`). The `text+tables` route therefore degrades to plain text, logs `find_tables: exception occurred`, and must **not** be reported as a table baseline |
+| Docling (image backend) | **Works.** Render pages with PyMuPDF and feed the PNGs to `InputFormat.IMAGE`; TableFormer still predicts table structure. Used automatically when the PDF backend is blocked |
+| Docling | **Cannot parse PDFs here.** Three separate native extensions are blocked by policy; see below. The route is implemented and cached, so it runs unchanged on a machine without this policy |
+
+### Application Control blocks (diagnosed 7 Dec 2026)
+
+The policy blocks individual unsigned native extensions, not whole packages, which is why the
+failures look unrelated. Three were found, with different outcomes:
+
+| Blocked binary | Package | Workaround |
+| :---- | :---- | :---- |
+| `pandas/_libs/tslibs/tzconversion` | pandas 3.1.2 | **Pin `pandas<3`** (2.2.3 imports cleanly) |
+| `kernels/_rust.pyd` | kernels 0.19.1 | **Set `USE_HUB_KERNELS=0`**; do not install `kernels`. transformers then skips kernelization with a warning instead of raising |
+| `docling_parse/pdf_parsers` | docling-parse 7.28.0 | **Render pages to images** — see below |
+| `pymupdf/_features` | pymupdf | **No workaround.** `find_tables()` fails and `text+tables` silently falls back to text |
+
+Consequence: `--route docling` used to fail at PDF parse time with
+`The 'docling-parse' package is required to parse PDF files with this backend.` The message is
+misleading — the package *is* installed; its compiled parser is blocked.
+
+**Docling still runs.** `docling_pages()` catches that specific failure and renders each page
+to a 200 dpi PNG with PyMuPDF, then feeds the images to Docling's `InputFormat.IMAGE` backend.
+TableFormer predicts table structure from the page image either way, so the table recognition
+is genuine; the only difference is that the text comes from Docling's OCR rather than the PDF
+text layer. The run prints `Docling PDF backend unavailable ... falling back to rendered page
+images` so a CSV can always be traced to the backend that produced it.
+
+**`text+tables` is not a substitute.** With `_features` blocked, `find_tables()` throws per
+page, the route logs `find_tables: exception occurred`, and the evidence is plain page text.
+Any number from that route is a text number, not a table number.
 
 The practical consequence: the `text`, `text+tables` and `ocr` routes all run here, and only
 the `docling` route has to be run on another machine. That is a machine limit, not a code
-limit - the route is implemented, cached, and ready.
+limit.
 
