@@ -2,6 +2,8 @@
 
 SCRUM-198 covers the inputs for the visual reading PoC. This pack has seven published financial PDFs and eight cases. The eighth case uses a tilted copy of the same MDF scan so the question and answer stay the same when the angle changes. The [PoC plan](../docs/POC_PLAN.md) describes the full benchmark.
 
+The [visual reading findings](visual-findings.md) report the model results for SCRUM-199 and SCRUM-200.
+
 | Source PDF | Local filename under `storage/` | PDF pages | Case file | What it tests |
 | --- | --- | --- | --- | --- |
 | [Apple FY2024 financial statement](https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf) | `apple-fy2024.pdf` | 1 | [`apple-fy2024-case.json`](apple-fy2024-case.json) | Read a digital table without cell borders, pick the full-year column, and preserve a negative amount in USD millions. |
@@ -41,6 +43,19 @@ SCRUM-198 covers the inputs for the visual reading PoC. This pack has seven publ
 | SCRUM-200, image run | Give Qwen2.5-VL the crop PNGs from the same case. For BeiGene, send both crops in page order. |
 
 Use the same `question` from the case file in both runs. Save responses by case ID and model version, then use `expected_answer` to score them. Keep the expected answer out of both model inputs.
+
+## Extract the digital PDFs for SCRUM-199
+
+From `backend/`, run `uv sync --locked --extra ml`. From the repository root, try Apple page 1 first, then process all six digital cases using the backend environment's Python.
+
+```powershell
+& .\backend\.venv\Scripts\python.exe poc-visual/extract_docling.py poc-visual/apple-fy2024-case.json
+& .\backend\.venv\Scripts\python.exe poc-visual/extract_docling.py
+```
+
+Each case writes `docling.md` and `docling.json` under `poc-visual/storage/<case-id>/`. The JSON records the PDF pages, Docling version, elapsed time, and input and output checksums. Docling needs its layout and table models on the first run. Pass `--artifacts-path <directory>` to use a model cache already on disk.
+
+Use the same `docling.md` for both Qwen3 sizes. Read the selected page in the original PDF before deciding whether a mismatch came from Docling or Qwen3. The two MDF scans use the Tesseract text already exported for those cases.
 
 ## Run the image test
 
