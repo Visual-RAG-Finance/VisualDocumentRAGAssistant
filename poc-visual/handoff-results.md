@@ -31,7 +31,13 @@ Returned to Tin for SCRUM-199 and SCRUM-200. Run 7 December 2026.
 | qwen3:4b | Docling Markdown + Tesseract | 8 | **5** | 19.6 s |
 | qwen3:8b | Docling Markdown + Tesseract | 8 | **5** | 23.4 s |
 | qwen2.5vl:3b | crops | 8 | **7** | 5.9 s |
-| qwen2.5vl:7b | crops | 8 | **8** | 33.8 s |
+| qwen2.5vl:7b | crops | 8 | **7** | 33.8 s |
+
+**24 of 32 pass** under strict scoring. The merged [visual-findings.md](visual-findings.md) is
+authoritative for that rule: an answer must carry the fields the question asks for, including
+sign, currency, unit and period. An earlier draft of this report scored 7B's Apple answer as a
+pass on magnitude and sign alone; the merged findings score it as a fail for the missing
+currency, and this report follows that.
 
 ## Text runs — qwen3:4b and qwen3:8b (SCRUM-199)
 
@@ -67,7 +73,7 @@ Per-run timings, digests and evidence hashes: `results/handoff-text-qwen34b-qwen
 
 | case_id | outcome | elapsed_ms | notes |
 | :---- | :---- | ---: | :---- |
-| apple-fy2024-other-income-fy2023 | pass | 21139 | `-565 million`; correct sign and column |
+| apple-fy2024-other-income-fy2023 | **fail** | 21139 | `-565 million`; sign and column correct but currency omitted, scored fail under strict rules |
 | beigene-fy2024-cash-flow-across-pages | pass | 45109 | `52,818 USD'000` |
 | el-paso-retirement-fy2024-private-equity-pie-chart | pass | 10108 | `15%` |
 | mdf-...-clean-scan | pass | 68480 | `36,996,605 PKR` |
@@ -98,9 +104,11 @@ gold answer is `15`. The vision models rounded to `15%`. Recorded as `fail` agai
 but the text models were arguably more accurate and less instruction-following. Tin should
 decide which reading the write-up takes.
 
-**5. 7B beats 3B on one case only — and it is the interesting one.** Apple needs `-565` read
-from `(565)` in the full-year 2023 column. 3B answered `+269` (wrong column); 7B answered
-`-565`. Vision model size matters for column selection, not for reading a clean table.
+**5. 7B reads the Apple column correctly; 3B does not.** Apple needs `-565` read from `(565)`
+in the full-year 2023 column. 3B answered `+269` — the wrong column. 7B answered `-565 million`,
+correct magnitude and sign but **no currency**, so under strict scoring (the question asks for
+the unit) that row is a `fail` even though the reading was right. Vision model size matters for
+column selection, not for reading a clean table.
 
 **6. Image prompts need `num_ctx` ≥ 8192.** At 4096, Ollama rejects three cases with
 `request (4096 tokens) exceeds the available context size`. A first 3B run recorded three

@@ -2,6 +2,12 @@
 
 Status: **both legs measured.** SCRUM-199 (text baseline) and SCRUM-200 (crops plus Qwen2.5-VL)
 have run on the same eight cases, so the routing rule below is two-sided and can be quoted.
+
+> **Scoring note (8 Dec 2026).** The published verdict is [visual-findings.md](visual-findings.md),
+> which applies strict scoring: an answer must carry the fields the question asks for. Under that
+> rule Qwen2.5-VL 7B's Apple answer (`-565 million`, no currency) is a **fail**, so 7B is **7/8**
+> and the four-model total is **24/32**. This detail document was written before that rule was
+> agreed and records 8/8 for 7B in places.
 Evidence: [handoff-results.md](handoff-results.md), 32 rows across four models.
 
 Related: [docs/POC_PLAN.md](../docs/POC_PLAN.md) story 1,
